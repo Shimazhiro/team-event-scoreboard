@@ -1,0 +1,1197 @@
+"use strict";
+
+const STORAGE_KEY = "teamEventScoreboardV1";
+const APP_VERSION = 2;
+const RANK_POINTS = [480, 445, 410, 375, 345, 310, 275, 240];
+const ROUND_COUNT = 5;
+
+const EVENTS = [
+  {
+    id: "bowling",
+    title: "ボウリング",
+    description: "3ゲームの合計を入力",
+    rule: "各自3ゲームのスコアを入力します。3ゲーム合計を個人点として使い、240～480点の範囲に収めます。チーム点は4人分の合計です。",
+    type: "direct",
+    fields: [
+      { key: "g1", label: "1ゲーム", short: "1G", min: 0, max: 300 },
+      { key: "g2", label: "2ゲーム", short: "2G", min: 0, max: 300 },
+      { key: "g3", label: "3ゲーム", short: "3G", min: 0, max: 300 }
+    ]
+  },
+  {
+    id: "pudding",
+    title: "2.5kgプリン大食い",
+    description: "食べた量とチーム結果を入力",
+    rule: "個人点＝250＋食べた量（g）÷5＋チーム補正です。先に完食したチームは各自＋20点、後に完食は補正なし、残食・ギブアップは各自－20点です。最終得点は240～480点に収めます。",
+    type: "direct",
+    fields: [
+      { key: "grams", label: "食べた量（g）", short: "食べた量", min: 0, max: 2500, wide: true }
+    ]
+  },
+  {
+    id: "pokemon",
+    title: "ポケモンチャンピオン",
+    description: "1～8位決定トーナメント",
+    rule: "全員が3試合を行う順位決定トーナメントです。準々決勝の勝者は1～4位側、敗者は5～8位側へ進み、決勝・3位・5位・7位決定戦で全順位を確定します。順位点は1位480点～8位240点です。",
+    type: "tournament"
+  },
+  {
+    id: "ito",
+    title: "ITO",
+    description: "5ラウンドを0・1・2点で入力",
+    rule: "各ラウンドで、自分のカードが正しい位置なら2点、正解から1つ隣なら1点、2つ以上離れたら0点です。5ラウンド合計で順位を決め、1位480点～8位240点へ変換します。同点者は該当順位点の平均です。",
+    type: "ito"
+  },
+  {
+    id: "smash",
+    title: "スマブラ",
+    description: "1～8位決定トーナメント",
+    rule: "ポケモンと同じ順位決定トーナメントです。全員が3試合を行い、1～8位まで確定します。順位点は1位480点～8位240点です。",
+    type: "tournament"
+  },
+  {
+    id: "wordwolf",
+    title: "ワードウルフ",
+    description: "アプリの役職抽選をそのまま使用",
+    rule: "5ラウンド行います。市民は狼への正解投票2点・誤投票0点、狼は処刑されず勝利2点・処刑後に市民のお題を当てた場合1点・敗北0点です。合計点で順位を決め、1位480点～8位240点へ変換します。",
+    type: "wordwolf"
+  },
+  {
+    id: "futsal",
+    title: "フットサル",
+    description: "試合結果と個人成績を入力",
+    rule: "個人点＝240＋試合結果補正（勝利40点・引分20点）＋ゴール×30＋アシスト×20＋相手チームからの貢献票×10です。最終得点は240～480点に収めます。",
+    type: "direct",
+    fields: [
+      { key: "goals", label: "ゴール", short: "ゴール", min: 0, max: 99 },
+      { key: "assists", label: "アシスト", short: "アシスト", min: 0, max: 99 },
+      { key: "votes", label: "貢献票", short: "貢献票", min: 0, max: 4 }
+    ]
+  }
+];
+
+const TOURNAMENT_MATCHES = [
+  { id: "q1", label: "準々決勝 1", section: "準々決勝" },
+  { id: "q2", label: "準々決勝 2", section: "準々決勝" },
+  { id: "q3", label: "準々決勝 3", section: "準々決勝" },
+  { id: "q4", label: "準々決勝 4", section: "準々決勝" },
+  { id: "s1", label: "1～4位側 準決勝 1", section: "順位決定準決勝" },
+  { id: "s2", label: "1～4位側 準決勝 2", section: "順位決定準決勝" },
+  { id: "l1", label: "5～8位側 準決勝 1", section: "順位決定準決勝" },
+  { id: "l2", label: "5～8位側 準決勝 2", section: "順位決定準決勝" },
+  { id: "final", label: "決勝", section: "順位決定戦" },
+  { id: "third", label: "3位決定戦", section: "順位決定戦" },
+  { id: "fifth", label: "5位決定戦", section: "順位決定戦" },
+  { id: "seventh", label: "7位決定戦", section: "順位決定戦" }
+];
+
+const WORDWOLF_OPTIONS = [
+  { value: "", label: "未入力", score: null },
+  { value: "citizen_correct", label: "市民：狼へ正しく投票（2点）", score: 2 },
+  { value: "citizen_wrong", label: "市民：誤投票（0点）", score: 0 },
+  { value: "wolf_safe", label: "狼：処刑されず勝利（2点）", score: 2 },
+  { value: "wolf_guess", label: "狼：処刑後にお題正解（1点）", score: 1 },
+  { value: "wolf_lose", label: "狼：敗北（0点）", score: 0 }
+];
+
+const activeRounds = { ito: 0, wordwolf: 0 };
+let saveTimer = null;
+let state = loadState();
+
+const elements = {
+  participantsGrid: document.getElementById("participantsGrid"),
+  teamValidation: document.getElementById("teamValidation"),
+  teamCountPill: document.getElementById("teamCountPill"),
+  eventsContainer: document.getElementById("eventsContainer"),
+  entryProgressText: document.getElementById("entryProgressText"),
+  entryProgressBar: document.getElementById("entryProgressBar"),
+  nextIncompleteButton: document.getElementById("nextIncompleteButton"),
+  completedEventsPill: document.getElementById("completedEventsPill"),
+  saveStatus: document.getElementById("saveStatus"),
+  exportButton: document.getElementById("exportButton"),
+  importInput: document.getElementById("importInput"),
+  resetButton: document.getElementById("resetButton"),
+  revealResultsButton: document.getElementById("revealResultsButton"),
+  hideResultsButton: document.getElementById("hideResultsButton"),
+  resultsSection: document.getElementById("resultsSection"),
+  teamCards: document.getElementById("teamCards"),
+  eventWins: document.getElementById("eventWins"),
+  individualRanking: document.getElementById("individualRanking")
+};
+
+initialize();
+
+function initialize() {
+  normalizeState();
+  elements.resultsSection.hidden = true;
+  elements.resultsSection.setAttribute("aria-hidden", "true");
+  renderParticipants();
+  renderEvents();
+  bindGlobalActions();
+  updateAll();
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service Worker registration failed", error));
+  }
+}
+
+function createDefaultState() {
+  const players = Array.from({ length: 8 }, (_, index) => ({
+    id: `p${index + 1}`,
+    name: `参加者${index + 1}`,
+    team: index < 4 ? "A" : "B"
+  }));
+
+  return {
+    version: APP_VERSION,
+    players,
+    events: {
+      bowling: { players: blankPlayerFields(players, ["g1", "g2", "g3"]) },
+      pudding: { players: blankPlayerFields(players, ["grams"]), teamStatus: { A: "", B: "" } },
+      pokemon: { tournament: { seeds: [], winners: {} } },
+      ito: { rounds: blankRounds(players) },
+      smash: { tournament: { seeds: [], winners: {} } },
+      wordwolf: { rounds: blankRounds(players) },
+      futsal: { players: blankPlayerFields(players, ["goals", "assists", "votes"]), result: "" }
+    }
+  };
+}
+
+function blankPlayerFields(players, fields) {
+  return Object.fromEntries(players.map((player) => [
+    player.id,
+    Object.fromEntries(fields.map((field) => [field, ""]))
+  ]));
+}
+
+function blankRounds(players) {
+  return Object.fromEntries(players.map((player) => [player.id, Array(ROUND_COUNT).fill("")]));
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : createDefaultState();
+  } catch (error) {
+    console.warn("保存データを読み込めなかったため初期状態を使用します。", error);
+    return createDefaultState();
+  }
+}
+
+function normalizeState() {
+  const defaults = createDefaultState();
+
+  if (!state || !Array.isArray(state.players) || state.players.length !== 8) {
+    state = defaults;
+    return;
+  }
+
+  state.version = APP_VERSION;
+  state.players = state.players.map((player, index) => ({
+    id: player.id || `p${index + 1}`,
+    name: typeof player.name === "string" ? player.name : `参加者${index + 1}`,
+    team: player.team === "B" ? "B" : "A"
+  }));
+  state.events ??= {};
+
+  normalizeDirectEvent("bowling", ["g1", "g2", "g3"]);
+  normalizeDirectEvent("pudding", ["grams"]);
+  state.events.pudding.teamStatus = {
+    A: state.events.pudding.teamStatus?.A || "",
+    B: state.events.pudding.teamStatus?.B || ""
+  };
+  normalizeTournamentEvent("pokemon");
+  normalizeRoundEvent("ito");
+  normalizeTournamentEvent("smash");
+  normalizeRoundEvent("wordwolf");
+  normalizeDirectEvent("futsal", ["goals", "assists", "votes"]);
+  state.events.futsal.result = state.events.futsal.result || "";
+}
+
+function normalizeDirectEvent(eventId, fields) {
+  state.events[eventId] ??= {};
+  state.events[eventId].players ??= {};
+  state.players.forEach((player) => {
+    const current = state.events[eventId].players[player.id] || {};
+    state.events[eventId].players[player.id] = Object.fromEntries(fields.map((field) => [field, current[field] ?? ""]));
+  });
+}
+
+function normalizeTournamentEvent(eventId) {
+  state.events[eventId] ??= {};
+  state.events[eventId].tournament ??= { seeds: [], winners: {} };
+  if (!Array.isArray(state.events[eventId].tournament.seeds)) state.events[eventId].tournament.seeds = [];
+  if (!state.events[eventId].tournament.winners || typeof state.events[eventId].tournament.winners !== "object") {
+    state.events[eventId].tournament.winners = {};
+  }
+  sanitizeTournament(eventId);
+}
+
+function normalizeRoundEvent(eventId) {
+  state.events[eventId] ??= {};
+  state.events[eventId].rounds ??= {};
+  state.players.forEach((player) => {
+    const values = Array.isArray(state.events[eventId].rounds[player.id])
+      ? state.events[eventId].rounds[player.id].slice(0, ROUND_COUNT)
+      : [];
+    while (values.length < ROUND_COUNT) values.push("");
+    state.events[eventId].rounds[player.id] = values.map((value) => value ?? "");
+  });
+}
+
+function saveState() {
+  clearTimeout(saveTimer);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  elements.saveStatus.textContent = "保存中…";
+  elements.saveStatus.style.color = "#fde68a";
+  saveTimer = setTimeout(() => {
+    elements.saveStatus.textContent = "自動保存済み";
+    elements.saveStatus.style.color = "#d1fae5";
+  }, 180);
+}
+
+function renderParticipants() {
+  elements.participantsGrid.innerHTML = state.players.map((player, index) => `
+    <div class="participant-setting" data-player-setting="${player.id}">
+      <span class="participant-number">${index + 1}</span>
+      <label>
+        <span class="field-label">参加者名</span>
+        <input class="text-input" type="text" maxlength="24" value="${escapeHtml(player.name)}" data-player-name-input="${player.id}" aria-label="参加者${index + 1}の名前">
+      </label>
+      <label class="team-field">
+        <span class="field-label">チーム</span>
+        <select class="select-input" data-player-team-select="${player.id}" aria-label="${escapeHtml(displayName(player))}のチーム">
+          <option value="A" ${player.team === "A" ? "selected" : ""}>Aチーム</option>
+          <option value="B" ${player.team === "B" ? "selected" : ""}>Bチーム</option>
+        </select>
+      </label>
+    </div>
+  `).join("");
+
+  elements.participantsGrid.querySelectorAll("[data-player-name-input]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const player = getPlayer(input.dataset.playerNameInput);
+      player.name = input.value.trimStart();
+      refreshParticipantNames(player.id);
+      saveState();
+      updateAll();
+    });
+  });
+
+  elements.participantsGrid.querySelectorAll("[data-player-team-select]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const player = getPlayer(select.dataset.playerTeamSelect);
+      player.team = select.value;
+      ["pokemon", "smash"].forEach((eventId) => resetTournamentIfTeamInvalid(eventId));
+      const openIds = getOpenEventIds();
+      renderEvents(openIds);
+      saveState();
+      updateAll();
+    });
+  });
+}
+
+function renderEvents(openIds = null) {
+  const previouslyOpen = openIds || getOpenEventIds();
+  elements.eventsContainer.innerHTML = EVENTS.map((event, index) => renderEventCard(event, index, previouslyOpen)).join("");
+  bindEventActions();
+}
+
+function getOpenEventIds() {
+  return Array.from(elements.eventsContainer?.querySelectorAll(".event-card[open]") || []).map((card) => card.dataset.eventId);
+}
+
+function renderEventCard(event, index, openIds) {
+  const complete = isEventComplete(event.id);
+  const shouldOpen = openIds?.includes(event.id) || (!openIds?.length && index === firstIncompleteIndex());
+
+  return `
+    <details class="event-card panel" data-event-id="${event.id}" ${shouldOpen ? "open" : ""}>
+      <summary>
+        <span class="event-number">${String(index + 1).padStart(2, "0")}</span>
+        <div class="event-title-block">
+          <h3 class="event-title">${escapeHtml(event.title)}</h3>
+          <p class="event-description">${escapeHtml(event.description)}</p>
+        </div>
+        <div class="event-summary-meta">
+          <span class="status-badge ${complete ? "complete" : ""}" data-event-status="${event.id}">${complete ? "入力完了" : eventProgressLabel(event.id)}</span>
+        </div>
+      </summary>
+      <div class="event-content">
+        <details class="rule-details">
+          <summary>ルール・採点方法を確認</summary>
+          <p class="rule-text">${escapeHtml(event.rule)}</p>
+        </details>
+        <div class="event-special">${renderEventSpecial(event)}</div>
+        <div class="event-input-area">${renderEventInput(event)}</div>
+        <div class="event-footer" data-event-footer="${event.id}"></div>
+      </div>
+    </details>
+  `;
+}
+
+function renderEventSpecial(event) {
+  if (event.id === "pudding") {
+    return `
+      <div class="special-grid">
+        ${["A", "B"].map((team) => `
+          <div class="special-card">
+            <label>
+              <span class="field-label">${team}チームの結果</span>
+              <select class="select-input" data-pudding-status="${team}">
+                <option value="" ${state.events.pudding.teamStatus[team] === "" ? "selected" : ""}>未選択</option>
+                <option value="first" ${state.events.pudding.teamStatus[team] === "first" ? "selected" : ""}>先に完食（各自＋20）</option>
+                <option value="complete" ${state.events.pudding.teamStatus[team] === "complete" ? "selected" : ""}>後に完食（補正なし）</option>
+                <option value="leftover" ${state.events.pudding.teamStatus[team] === "leftover" ? "selected" : ""}>残食・ギブアップ（各自－20）</option>
+              </select>
+            </label>
+          </div>
+        `).join("")}
+      </div>
+      <p class="validation-message" id="puddingValidation"></p>
+    `;
+  }
+
+  if (event.id === "futsal") {
+    return `
+      <div class="special-grid">
+        <div class="special-card">
+          <label>
+            <span class="field-label">試合結果</span>
+            <select class="select-input" data-futsal-result>
+              <option value="" ${state.events.futsal.result === "" ? "selected" : ""}>未選択</option>
+              <option value="A" ${state.events.futsal.result === "A" ? "selected" : ""}>Aチーム勝利</option>
+              <option value="draw" ${state.events.futsal.result === "draw" ? "selected" : ""}>引き分け</option>
+              <option value="B" ${state.events.futsal.result === "B" ? "selected" : ""}>Bチーム勝利</option>
+            </select>
+          </label>
+        </div>
+        <div class="special-card">
+          <span class="field-label">入力補助</span>
+          <button type="button" class="button" data-fill-futsal-zero>空欄を0で埋める</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (event.type === "tournament") {
+    const ready = countTeams().A === 4 && countTeams().B === 4;
+    const hasSeeds = state.events[event.id].tournament.seeds.length === 8;
+    return `
+      <div class="tournament-actions">
+        <button type="button" class="button primary" data-create-tournament="${event.id}" ${ready ? "" : "disabled"}>${hasSeeds ? "組み合わせを再抽選" : "組み合わせを作成"}</button>
+        <button type="button" class="button" data-reset-tournament="${event.id}" ${hasSeeds ? "" : "disabled"}>トーナメント結果を消去</button>
+      </div>
+      ${ready ? "" : '<p class="validation-message">チームを4人ずつにすると組み合わせを作成できます。</p>'}
+    `;
+  }
+
+  return "";
+}
+
+function renderEventInput(event) {
+  if (event.type === "direct") return renderDirectInputs(event);
+  if (event.type === "tournament") return renderTournament(event.id);
+  if (event.type === "ito") return renderIto();
+  if (event.type === "wordwolf") return renderWordwolf();
+  return "";
+}
+
+function renderDirectInputs(event) {
+  return `
+    <div class="player-entry-list">
+      ${state.players.map((player) => {
+        const data = state.events[event.id].players[player.id];
+        const score = calculateEventScore(event.id, player.id);
+        return `
+          <div class="player-entry team-${player.team.toLowerCase()}" data-score-card="${event.id}:${player.id}">
+            <div class="player-entry-header">
+              <div class="player-identity">
+                <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
+                <span class="player-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
+              </div>
+              <span class="live-score ${score === null ? "empty" : ""}" data-live-score="${event.id}:${player.id}">${score === null ? "未入力" : `${formatScore(score)}点`}</span>
+            </div>
+            <div class="input-grid">
+              ${event.fields.map((field) => `
+                <label class="input-field ${field.wide ? "wide" : ""}">
+                  <span class="field-label">${escapeHtml(field.short || field.label)}</span>
+                  <input
+                    class="number-input"
+                    type="number"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    min="${field.min}"
+                    max="${field.max}"
+                    step="1"
+                    value="${escapeHtml(String(data[field.key] ?? ""))}"
+                    data-direct-input="${event.id}:${player.id}:${field.key}"
+                    aria-label="${escapeHtml(displayName(player))} ${escapeHtml(field.label)}"
+                  >
+                </label>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderIto() {
+  const roundIndex = activeRounds.ito;
+  return `
+    ${renderRoundTabs("ito", roundIndex)}
+    <p class="round-instructions">正しい位置＝2点／1つ隣＝1点／2つ以上離れた＝0点</p>
+    <div class="round-player-list">
+      ${state.players.map((player) => {
+        const selected = state.events.ito.rounds[player.id][roundIndex];
+        const total = roundTotal("ito", player.id);
+        return `
+          <div class="round-player-entry team-${player.team.toLowerCase()}">
+            <div class="round-player-header">
+              <div class="player-identity">
+                <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
+                <span class="player-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
+              </div>
+              <span class="live-score">合計 ${total}点</span>
+            </div>
+            <div class="score-choice" role="group" aria-label="${escapeHtml(displayName(player))} ラウンド${roundIndex + 1}">
+              ${[0, 1, 2].map((value) => `
+                <button type="button" class="choice-button ${String(selected) === String(value) ? "selected" : ""}" data-ito-choice="${player.id}:${roundIndex}:${value}">
+                  <strong>${value}</strong>${value === 2 ? "正しい" : value === 1 ? "1つ隣" : "2つ以上"}
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+    ${renderRoundNavigation("ito", roundIndex)}
+  `;
+}
+
+function renderWordwolf() {
+  const roundIndex = activeRounds.wordwolf;
+  return `
+    ${renderRoundTabs("wordwolf", roundIndex)}
+    <p class="round-instructions">アプリで表示された役職と、そのラウンドの結果を各自1つ選びます。</p>
+    <div class="round-player-list">
+      ${state.players.map((player) => {
+        const selected = state.events.wordwolf.rounds[player.id][roundIndex];
+        const total = roundTotal("wordwolf", player.id);
+        return `
+          <div class="round-player-entry team-${player.team.toLowerCase()}">
+            <div class="round-player-header">
+              <div class="player-identity">
+                <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
+                <span class="player-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
+              </div>
+              <span class="live-score">合計 ${total}点</span>
+            </div>
+            <label>
+              <span class="field-label">ラウンド${roundIndex + 1}の結果</span>
+              <select class="select-input" data-wordwolf-choice="${player.id}:${roundIndex}" aria-label="${escapeHtml(displayName(player))} ラウンド${roundIndex + 1}の結果">
+                ${WORDWOLF_OPTIONS.map((option) => `<option value="${option.value}" ${selected === option.value ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+        `;
+      }).join("")}
+    </div>
+    ${renderRoundNavigation("wordwolf", roundIndex)}
+  `;
+}
+
+function renderRoundTabs(eventId, activeIndex) {
+  return `
+    <div class="round-toolbar" role="tablist" aria-label="ラウンド選択">
+      ${Array.from({ length: ROUND_COUNT }, (_, index) => {
+        const completed = state.players.every((player) => hasRoundValue(eventId, player.id, index));
+        return `<button type="button" class="round-tab ${index === activeIndex ? "active" : ""}" data-round-tab="${eventId}:${index}">R${index + 1}${completed ? " ✓" : ""}</button>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderRoundNavigation(eventId, roundIndex) {
+  return `
+    <div class="round-navigation">
+      <button type="button" class="button" data-round-move="${eventId}:${Math.max(0, roundIndex - 1)}" ${roundIndex === 0 ? "disabled" : ""}>前のラウンド</button>
+      <button type="button" class="button primary" data-round-move="${eventId}:${Math.min(ROUND_COUNT - 1, roundIndex + 1)}" ${roundIndex === ROUND_COUNT - 1 ? "disabled" : ""}>次のラウンド</button>
+    </div>
+  `;
+}
+
+function renderTournament(eventId) {
+  const tournament = state.events[eventId].tournament;
+  if (tournament.seeds.length !== 8) {
+    return '<p class="round-instructions">上の「組み合わせを作成」を押すと、初戦が別チーム同士になるように組み合わせます。</p>';
+  }
+
+  sanitizeTournament(eventId);
+  const sections = [...new Set(TOURNAMENT_MATCHES.map((match) => match.section))];
+  const ranking = getTournamentRanking(eventId);
+
+  return `
+    ${sections.map((section) => `
+      <section class="tournament-section">
+        <h4>${section}</h4>
+        <div class="match-grid">
+          ${TOURNAMENT_MATCHES.filter((match) => match.section === section).map((match) => renderMatchCard(eventId, match)).join("")}
+        </div>
+      </section>
+    `).join("")}
+    <div class="tournament-ranking">
+      ${Array.from({ length: 8 }, (_, index) => {
+        const playerId = ranking[index];
+        return `<div class="ranking-chip"><strong>${index + 1}位・${RANK_POINTS[index]}点</strong><span>${playerId ? escapeHtml(displayName(getPlayer(playerId))) : "未確定"}</span></div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderMatchCard(eventId, match) {
+  const participants = getMatchParticipants(eventId, match.id);
+  const winnerId = state.events[eventId].tournament.winners[match.id] || "";
+  return `
+    <article class="match-card">
+      <p class="match-label">${escapeHtml(match.label)}</p>
+      ${participants.map((playerId) => playerId
+        ? renderMatchPlayerButton(eventId, match.id, playerId, winnerId)
+        : '<div class="waiting-player">前の試合待ち</div>'
+      ).join("")}
+    </article>
+  `;
+}
+
+function renderMatchPlayerButton(eventId, matchId, playerId, winnerId) {
+  const player = getPlayer(playerId);
+  return `
+    <button type="button" class="match-player-button ${winnerId === playerId ? "winner" : ""}" data-match-winner="${eventId}:${matchId}:${playerId}">
+      <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
+      <span class="match-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
+    </button>
+  `;
+}
+
+function bindEventActions(root = elements.eventsContainer) {
+  root.querySelectorAll("[data-direct-input]").forEach((input) => {
+    const handler = () => {
+      const [eventId, playerId, field] = input.dataset.directInput.split(":");
+      state.events[eventId].players[playerId][field] = input.value;
+      validateNumberInput(input);
+      saveState();
+      updateAll();
+    };
+    input.addEventListener("input", handler);
+    input.addEventListener("change", handler);
+  });
+
+  root.querySelectorAll("[data-pudding-status]").forEach((select) => {
+    select.addEventListener("change", () => {
+      state.events.pudding.teamStatus[select.dataset.puddingStatus] = select.value;
+      saveState();
+      updateAll();
+    });
+  });
+
+  root.querySelector("[data-futsal-result]")?.addEventListener("change", (event) => {
+    state.events.futsal.result = event.target.value;
+    saveState();
+    updateAll();
+  });
+
+  root.querySelector("[data-fill-futsal-zero]")?.addEventListener("click", () => {
+    state.players.forEach((player) => {
+      ["goals", "assists", "votes"].forEach((field) => {
+        if (!hasValue(state.events.futsal.players[player.id][field])) state.events.futsal.players[player.id][field] = "0";
+      });
+    });
+    const openIds = getOpenEventIds();
+    renderEvents(openIds);
+    saveState();
+    updateAll();
+  });
+
+  root.querySelectorAll("[data-create-tournament]").forEach((button) => {
+    button.addEventListener("click", () => {
+      createTournament(button.dataset.createTournament, true);
+      const openIds = getOpenEventIds();
+      renderEvents(openIds);
+      saveState();
+      updateAll();
+    });
+  });
+
+  root.querySelectorAll("[data-reset-tournament]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const eventId = button.dataset.resetTournament;
+      if (!confirm("このトーナメントの組み合わせと全試合結果を消去しますか？")) return;
+      state.events[eventId].tournament = { seeds: [], winners: {} };
+      const openIds = getOpenEventIds();
+      renderEvents(openIds);
+      saveState();
+      updateAll();
+    });
+  });
+
+  root.querySelectorAll("[data-match-winner]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const [eventId, matchId, playerId] = button.dataset.matchWinner.split(":");
+      state.events[eventId].tournament.winners[matchId] = playerId;
+      sanitizeTournament(eventId);
+      const openIds = getOpenEventIds();
+      renderEvents(openIds);
+      saveState();
+      updateAll();
+      requestAnimationFrame(() => {
+        document.querySelector(`[data-event-id="${eventId}"]`)?.scrollIntoView({ block: "nearest" });
+      });
+    });
+  });
+
+  root.querySelectorAll("[data-round-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const [eventId, round] = button.dataset.roundTab.split(":");
+      activeRounds[eventId] = Number(round);
+      rerenderSingleEvent(eventId);
+    });
+  });
+
+  root.querySelectorAll("[data-round-move]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const [eventId, round] = button.dataset.roundMove.split(":");
+      activeRounds[eventId] = Number(round);
+      rerenderSingleEvent(eventId);
+    });
+  });
+
+  root.querySelectorAll("[data-ito-choice]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const [playerId, round, value] = button.dataset.itoChoice.split(":");
+      state.events.ito.rounds[playerId][Number(round)] = Number(value);
+      saveState();
+      rerenderSingleEvent("ito");
+      updateAll();
+    });
+  });
+
+  root.querySelectorAll("[data-wordwolf-choice]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const [playerId, round] = select.dataset.wordwolfChoice.split(":");
+      state.events.wordwolf.rounds[playerId][Number(round)] = select.value;
+      saveState();
+      rerenderSingleEvent("wordwolf");
+      updateAll();
+    });
+  });
+}
+
+function rerenderSingleEvent(eventId) {
+  const card = elements.eventsContainer.querySelector(`[data-event-id="${eventId}"]`);
+  const event = EVENTS.find((item) => item.id === eventId);
+  if (!card || !event) return;
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = renderEventCard(event, EVENTS.indexOf(event), [eventId]);
+  const replacement = wrapper.firstElementChild;
+  card.replaceWith(replacement);
+  bindEventActions(replacement);
+  updateAll();
+}
+
+function validateNumberInput(input) {
+  if (input.value === "") {
+    input.classList.remove("input-error");
+    return;
+  }
+  const value = Number(input.value);
+  const invalid = !Number.isFinite(value) || value < Number(input.min) || value > Number(input.max);
+  input.classList.toggle("input-error", invalid);
+}
+
+function bindGlobalActions() {
+  elements.nextIncompleteButton.addEventListener("click", () => {
+    const event = EVENTS.find((item) => !isEventComplete(item.id));
+    if (!event) {
+      elements.revealResultsButton.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const card = elements.eventsContainer.querySelector(`[data-event-id="${event.id}"]`);
+    if (card) {
+      card.open = true;
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+
+  elements.exportButton.addEventListener("click", exportJson);
+  elements.importInput.addEventListener("change", importJson);
+  elements.resetButton.addEventListener("click", resetAllData);
+
+  elements.revealResultsButton.addEventListener("click", () => {
+    const incomplete = EVENTS.filter((event) => !isEventComplete(event.id));
+    const message = incomplete.length
+      ? `未入力の競技が${incomplete.length}件あります（${incomplete.map((event) => event.title).join("、")}）。現在の内容で結果を発表しますか？`
+      : "総合結果を発表しますか？";
+    if (!confirm(message)) return;
+    elements.resultsSection.hidden = false;
+    elements.resultsSection.setAttribute("aria-hidden", "false");
+    updateSummaries();
+    requestAnimationFrame(() => elements.resultsSection.scrollIntoView({ behavior: "smooth", block: "start" }));
+  });
+
+  elements.hideResultsButton.addEventListener("click", () => {
+    elements.resultsSection.hidden = true;
+    elements.resultsSection.setAttribute("aria-hidden", "true");
+    elements.revealResultsButton.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+function updateAll() {
+  updateTeamValidation();
+  updatePuddingValidation();
+  updateEventViews();
+  updateProgress();
+  if (!elements.resultsSection.hidden) updateSummaries();
+}
+
+function updateTeamValidation() {
+  const counts = countTeams();
+  elements.teamCountPill.textContent = `A ${counts.A}人 / B ${counts.B}人`;
+  elements.teamValidation.textContent = counts.A === 4 && counts.B === 4
+    ? ""
+    : `チーム人数を4人ずつにしてください（現在：A ${counts.A}人 / B ${counts.B}人）。`;
+}
+
+function updatePuddingValidation() {
+  const target = document.getElementById("puddingValidation");
+  if (!target) return;
+  const { A, B } = state.events.pudding.teamStatus;
+  target.textContent = A === "first" && B === "first" ? "両チームを同時に「先に完食」にはできません。" : "";
+}
+
+function updateEventViews() {
+  EVENTS.forEach((event) => {
+    const status = document.querySelector(`[data-event-status="${event.id}"]`);
+    const complete = isEventComplete(event.id);
+    if (status) {
+      status.textContent = complete ? "入力完了" : eventProgressLabel(event.id);
+      status.classList.toggle("complete", complete);
+    }
+
+    if (event.type === "direct") {
+      state.players.forEach((player) => {
+        const score = calculateEventScore(event.id, player.id);
+        const target = document.querySelector(`[data-live-score="${event.id}:${player.id}"]`);
+        if (target) {
+          target.textContent = score === null ? "未入力" : `${formatScore(score)}点`;
+          target.classList.toggle("empty", score === null);
+        }
+      });
+    }
+
+    const footer = document.querySelector(`[data-event-footer="${event.id}"]`);
+    if (footer) footer.innerHTML = renderEventFooter(event.id);
+  });
+}
+
+function renderEventFooter(eventId) {
+  const totals = getEventTeamTotals(eventId);
+  const complete = isEventComplete(eventId);
+  const winner = determineWinner(totals.A, totals.B);
+  return `
+    <div class="event-total"><span>Aチーム合計</span><strong>${formatScore(totals.A)}</strong></div>
+    <div class="event-total"><span>Bチーム合計</span><strong>${formatScore(totals.B)}</strong></div>
+    <div class="event-winner">${complete ? winnerLabel(winner) : "入力途中"}</div>
+  `;
+}
+
+function updateProgress() {
+  const completed = EVENTS.filter((event) => isEventComplete(event.id)).length;
+  const text = `${completed} / ${EVENTS.length}競技入力`;
+  elements.entryProgressText.textContent = text;
+  elements.completedEventsPill.textContent = text;
+  elements.entryProgressBar.style.width = `${completed / EVENTS.length * 100}%`;
+  elements.nextIncompleteButton.textContent = completed === EVENTS.length ? "全競技入力済み・結果発表へ" : "次の未入力競技へ";
+}
+
+function updateSummaries() {
+  const entries = state.players.map((player) => {
+    const scores = EVENTS.map((event) => calculateEventScore(event.id, player.id));
+    return {
+      player,
+      total: scores.reduce((sum, score) => sum + (score ?? 0), 0),
+      entered: scores.filter((score) => score !== null).length
+    };
+  }).sort((a, b) => b.total - a.total || b.entered - a.entered || displayName(a.player).localeCompare(displayName(b.player), "ja"));
+
+  elements.individualRanking.innerHTML = entries.map((entry, index) => `
+    <tr>
+      <td><span class="rank-number rank-${index + 1}">${index + 1}</span></td>
+      <td><strong>${escapeHtml(displayName(entry.player))}</strong></td>
+      <td><span class="team-badge ${entry.player.team.toLowerCase()}">${entry.player.team}</span></td>
+      <td class="numeric"><strong>${formatScore(entry.total)}</strong></td>
+      <td class="numeric">${entry.entered} / ${EVENTS.length}</td>
+    </tr>
+  `).join("");
+
+  const teamTotals = { A: 0, B: 0 };
+  entries.forEach((entry) => { teamTotals[entry.player.team] += entry.total; });
+  const overallWinner = determineWinner(teamTotals.A, teamTotals.B);
+
+  elements.teamCards.innerHTML = ["A", "B"].map((team) => {
+    const members = state.players.filter((player) => player.team === team).map(displayName).join(" / ") || "参加者なし";
+    const label = overallWinner === team ? "総合1位" : overallWinner === "draw" ? "同点" : team;
+    return `
+      <div class="team-card team-${team.toLowerCase()}">
+        <div class="team-card-header"><h3>${team}チーム</h3><span class="team-badge ${team.toLowerCase()}">${label}</span></div>
+        <p class="team-total">${formatScore(teamTotals[team])}</p>
+        <p class="team-members">${escapeHtml(members)}</p>
+      </div>
+    `;
+  }).join("");
+
+  const wins = { A: 0, B: 0, draw: 0 };
+  EVENTS.forEach((event) => {
+    if (!isEventComplete(event.id)) return;
+    const totals = getEventTeamTotals(event.id);
+    const winner = determineWinner(totals.A, totals.B);
+    wins[winner] += 1;
+  });
+
+  elements.eventWins.innerHTML = `
+    <div class="mini-stat"><strong>${wins.A}</strong><span>Aチーム競技勝利</span></div>
+    <div class="mini-stat"><strong>${wins.B}</strong><span>Bチーム競技勝利</span></div>
+    <div class="mini-stat"><strong>${wins.draw}</strong><span>引き分け</span></div>
+  `;
+}
+
+function calculateEventScore(eventId, playerId) {
+  const player = getPlayer(playerId);
+  if (!player) return null;
+
+  if (eventId === "bowling") {
+    const data = state.events.bowling.players[playerId];
+    if (![data.g1, data.g2, data.g3].every(hasValue)) return null;
+    return clamp(toNumber(data.g1) + toNumber(data.g2) + toNumber(data.g3), 240, 480);
+  }
+
+  if (eventId === "pudding") {
+    const data = state.events.pudding.players[playerId];
+    if (!hasValue(data.grams)) return null;
+    const modifier = { first: 20, complete: 0, leftover: -20, "": 0 }[state.events.pudding.teamStatus[player.team] || ""] || 0;
+    return roundToOne(clamp(250 + toNumber(data.grams) / 5 + modifier, 240, 480));
+  }
+
+  if (eventId === "pokemon" || eventId === "smash") {
+    const ranking = getTournamentRanking(eventId);
+    const index = ranking.indexOf(playerId);
+    return index === -1 ? null : RANK_POINTS[index];
+  }
+
+  if (eventId === "ito" || eventId === "wordwolf") {
+    const rankingScores = getRankConvertedScores(eventId);
+    return rankingScores[playerId] ?? null;
+  }
+
+  if (eventId === "futsal") {
+    const data = state.events.futsal.players[playerId];
+    if (![data.goals, data.assists, data.votes].every(hasValue) || !state.events.futsal.result) return null;
+    const resultBonus = state.events.futsal.result === "draw" ? 20 : state.events.futsal.result === player.team ? 40 : 0;
+    return clamp(240 + resultBonus + toNumber(data.goals) * 30 + toNumber(data.assists) * 20 + toNumber(data.votes) * 10, 240, 480);
+  }
+
+  return null;
+}
+
+function getRankConvertedScores(eventId) {
+  const complete = state.players.every((player) => state.events[eventId].rounds[player.id].every(hasRoundEntry));
+  if (!complete) return {};
+
+  const performances = state.players.map((player) => ({ playerId: player.id, value: roundTotal(eventId, player.id) }))
+    .sort((a, b) => b.value - a.value || a.playerId.localeCompare(b.playerId));
+
+  const result = {};
+  let index = 0;
+  while (index < performances.length) {
+    let end = index + 1;
+    while (end < performances.length && performances[end].value === performances[index].value) end += 1;
+    const average = RANK_POINTS.slice(index, end).reduce((sum, value) => sum + value, 0) / (end - index);
+    for (let cursor = index; cursor < end; cursor += 1) result[performances[cursor].playerId] = roundToOne(average);
+    index = end;
+  }
+  return result;
+}
+
+function roundTotal(eventId, playerId) {
+  return state.events[eventId].rounds[playerId].reduce((sum, value) => {
+    if (eventId === "ito") return sum + (hasRoundEntry(value) ? Number(value) : 0);
+    const option = WORDWOLF_OPTIONS.find((item) => item.value === value);
+    return sum + (option?.score ?? 0);
+  }, 0);
+}
+
+function getEventTeamTotals(eventId) {
+  return state.players.reduce((totals, player) => {
+    totals[player.team] += calculateEventScore(eventId, player.id) ?? 0;
+    return totals;
+  }, { A: 0, B: 0 });
+}
+
+function isEventComplete(eventId) {
+  if (eventId === "pudding") {
+    const statuses = state.events.pudding.teamStatus;
+    if (!statuses.A || !statuses.B || (statuses.A === "first" && statuses.B === "first")) return false;
+  }
+  if (eventId === "futsal" && !state.events.futsal.result) return false;
+  return state.players.every((player) => calculateEventScore(eventId, player.id) !== null);
+}
+
+function eventProgressLabel(eventId) {
+  if (eventId === "pokemon" || eventId === "smash") {
+    const tournament = state.events[eventId].tournament;
+    if (tournament.seeds.length !== 8) return "未作成";
+    const completed = Object.keys(tournament.winners).length;
+    return `${completed} / 12試合`;
+  }
+  if (eventId === "ito" || eventId === "wordwolf") {
+    const entered = state.players.reduce((sum, player) => sum + state.events[eventId].rounds[player.id].filter(hasRoundEntry).length, 0);
+    return `${entered} / ${state.players.length * ROUND_COUNT}入力`;
+  }
+  const entered = state.players.filter((player) => calculateEventScore(eventId, player.id) !== null).length;
+  return `${entered} / 8人`;
+}
+
+function firstIncompleteIndex() {
+  const index = EVENTS.findIndex((event) => !isEventComplete(event.id));
+  return index === -1 ? 0 : index;
+}
+
+function createTournament(eventId, shuffle = true) {
+  const teams = {
+    A: state.players.filter((player) => player.team === "A").map((player) => player.id),
+    B: state.players.filter((player) => player.team === "B").map((player) => player.id)
+  };
+  if (teams.A.length !== 4 || teams.B.length !== 4) return;
+  if (shuffle) {
+    teams.A = shuffled(teams.A);
+    teams.B = shuffled(teams.B);
+  }
+  state.events[eventId].tournament = {
+    seeds: [teams.A[0], teams.B[3], teams.A[1], teams.B[2], teams.A[2], teams.B[1], teams.A[3], teams.B[0]],
+    winners: {}
+  };
+}
+
+function resetTournamentIfTeamInvalid(eventId) {
+  const tournament = state.events[eventId].tournament;
+  if (!tournament.seeds.length) return;
+  const validIds = new Set(state.players.map((player) => player.id));
+  const allValid = tournament.seeds.length === 8 && tournament.seeds.every((id) => validIds.has(id));
+  const qfPairs = [[0, 1], [2, 3], [4, 5], [6, 7]];
+  const crossTeam = qfPairs.every(([a, b]) => getPlayer(tournament.seeds[a])?.team !== getPlayer(tournament.seeds[b])?.team);
+  if (!allValid || !crossTeam || countTeams().A !== 4 || countTeams().B !== 4) {
+    state.events[eventId].tournament = { seeds: [], winners: {} };
+  }
+}
+
+function sanitizeTournament(eventId) {
+  const tournament = state.events[eventId]?.tournament;
+  if (!tournament) return;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    TOURNAMENT_MATCHES.forEach((match) => {
+      const participants = getMatchParticipants(eventId, match.id);
+      const winner = tournament.winners[match.id];
+      if (winner && !participants.includes(winner)) {
+        delete tournament.winners[match.id];
+        changed = true;
+      }
+    });
+  }
+}
+
+function getMatchParticipants(eventId, matchId) {
+  const tournament = state.events[eventId].tournament;
+  const seeds = tournament.seeds;
+  const winners = tournament.winners;
+  const winnerOf = (id) => winners[id] || null;
+  const loserOf = (id) => {
+    const participants = getMatchParticipants(eventId, id);
+    const winner = winnerOf(id);
+    return winner ? participants.find((participant) => participant && participant !== winner) || null : null;
+  };
+
+  switch (matchId) {
+    case "q1": return [seeds[0] || null, seeds[1] || null];
+    case "q2": return [seeds[2] || null, seeds[3] || null];
+    case "q3": return [seeds[4] || null, seeds[5] || null];
+    case "q4": return [seeds[6] || null, seeds[7] || null];
+    case "s1": return [winnerOf("q1"), winnerOf("q2")];
+    case "s2": return [winnerOf("q3"), winnerOf("q4")];
+    case "l1": return [loserOf("q1"), loserOf("q2")];
+    case "l2": return [loserOf("q3"), loserOf("q4")];
+    case "final": return [winnerOf("s1"), winnerOf("s2")];
+    case "third": return [loserOf("s1"), loserOf("s2")];
+    case "fifth": return [winnerOf("l1"), winnerOf("l2")];
+    case "seventh": return [loserOf("l1"), loserOf("l2")];
+    default: return [null, null];
+  }
+}
+
+function getTournamentRanking(eventId) {
+  const winners = state.events[eventId].tournament.winners;
+  const result = [];
+  const placement = [
+    ["final", true], ["final", false],
+    ["third", true], ["third", false],
+    ["fifth", true], ["fifth", false],
+    ["seventh", true], ["seventh", false]
+  ];
+
+  placement.forEach(([matchId, wantsWinner]) => {
+    const participants = getMatchParticipants(eventId, matchId);
+    const winner = winners[matchId];
+    if (!winner || participants.some((id) => !id)) {
+      result.push(null);
+      return;
+    }
+    result.push(wantsWinner ? winner : participants.find((id) => id !== winner) || null);
+  });
+  return result;
+}
+
+function refreshParticipantNames(playerId) {
+  const player = getPlayer(playerId);
+  if (!player) return;
+  document.querySelectorAll(`[data-player-name-id="${playerId}"]`).forEach((target) => {
+    target.textContent = displayName(player);
+  });
+  document.querySelectorAll(`[data-direct-input*=":${playerId}:"]`).forEach((input) => {
+    const [, , field] = input.dataset.directInput.split(":");
+    const event = EVENTS.find((item) => item.id === input.dataset.directInput.split(":")[0]);
+    const definition = event?.fields?.find((item) => item.key === field);
+    input.setAttribute("aria-label", `${displayName(player)} ${definition?.label || field}`);
+  });
+}
+
+function exportJson() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `team-event-scoreboard-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function importJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      state = JSON.parse(String(reader.result));
+      normalizeState();
+      renderParticipants();
+      renderEvents();
+      saveState();
+      updateAll();
+      elements.resultsSection.hidden = true;
+      alert("データを読み込みました。");
+    } catch (error) {
+      alert("JSONファイルを読み込めませんでした。");
+      console.error(error);
+    } finally {
+      elements.importInput.value = "";
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetAllData() {
+  if (!confirm("参加者名を含むすべての入力内容を初期化しますか？")) return;
+  state = createDefaultState();
+  activeRounds.ito = 0;
+  activeRounds.wordwolf = 0;
+  localStorage.removeItem(STORAGE_KEY);
+  renderParticipants();
+  renderEvents();
+  updateAll();
+  elements.resultsSection.hidden = true;
+  saveState();
+}
+
+function countTeams() {
+  return state.players.reduce((counts, player) => {
+    counts[player.team] += 1;
+    return counts;
+  }, { A: 0, B: 0 });
+}
+
+function getPlayer(playerId) {
+  return state.players.find((player) => player.id === playerId) || null;
+}
+
+function displayName(player) {
+  return player?.name?.trim() || "名前未入力";
+}
+
+function determineWinner(a, b) {
+  if (a === b) return "draw";
+  return a > b ? "A" : "B";
+}
+
+function winnerLabel(winner) {
+  return winner === "draw" ? "引き分け" : `${winner}チーム勝利`;
+}
+
+function hasValue(value) {
+  return value !== "" && value !== null && value !== undefined;
+}
+
+function hasRoundEntry(value) {
+  return value !== "" && value !== null && value !== undefined;
+}
+
+function hasRoundValue(eventId, playerId, roundIndex) {
+  return hasRoundEntry(state.events[eventId].rounds[playerId][roundIndex]);
+}
+
+function toNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function roundToOne(value) {
+  return Math.round(value * 10) / 10;
+}
+
+function formatScore(value) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function shuffled(values) {
+  const copy = [...values];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[target]] = [copy[target], copy[index]];
+  }
+  return copy;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}

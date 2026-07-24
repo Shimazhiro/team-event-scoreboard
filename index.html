@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="8人・4対4の複合競技大会をスマートフォンで記録するスコアボード">
+  <title>8人複合競技スコアボード</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css?v=20260724-mobile2">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-copy">
+      <p class="eyebrow">4 VS 4 / 個人総合</p>
+      <h1>8人複合競技<br class="mobile-break">スコアボード</h1>
+      <p class="subtitle">スマホで結果を入力し、最後に総合順位を発表できます。</p>
+    </div>
+    <div class="save-status" id="saveStatus" aria-live="polite">自動保存</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel setup-panel" aria-labelledby="setupTitle">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">大会設定</p>
+          <h2 id="setupTitle">参加者とチーム</h2>
+        </div>
+        <span class="pill" id="teamCountPill">A 4人 / B 4人</span>
+      </div>
+
+      <div class="participants-grid" id="participantsGrid"></div>
+      <p class="validation-message" id="teamValidation" aria-live="polite"></p>
+
+      <details class="utility-details">
+        <summary>データの保存・復元</summary>
+        <div class="utility-actions">
+          <button type="button" class="button" id="exportButton">JSONを書き出す</button>
+          <label class="button file-button">
+            JSONを読み込む
+            <input type="file" id="importInput" accept="application/json,.json">
+          </label>
+          <button type="button" class="button danger" id="resetButton">全データを初期化</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="competitions" aria-labelledby="competitionsTitle">
+      <div class="competitions-toolbar">
+        <div>
+          <p class="section-kicker">EVENT ENTRY</p>
+          <h2 id="competitionsTitle">競技結果入力</h2>
+        </div>
+        <div class="progress-box">
+          <span id="entryProgressText">0 / 7競技入力</span>
+          <div class="progress-track" aria-hidden="true"><span id="entryProgressBar"></span></div>
+        </div>
+      </div>
+
+      <button type="button" class="button next-event-button" id="nextIncompleteButton">次の未入力競技へ</button>
+      <div id="eventsContainer" class="events-container"></div>
+    </section>
+
+    <section class="panel reveal-panel" aria-labelledby="revealTitle">
+      <div class="reveal-copy">
+        <p class="section-kicker">FINAL REVEAL</p>
+        <h2 id="revealTitle">総合結果を発表</h2>
+        <p>入力中はチーム総合・個人総合を表示しません。全競技終了後に公開してください。</p>
+      </div>
+      <div class="reveal-actions">
+        <span class="pill" id="completedEventsPill">0 / 7競技入力</span>
+        <button type="button" class="button primary reveal-button" id="revealResultsButton">総合結果を発表する</button>
+      </div>
+    </section>
+
+    <section class="results-section" id="resultsSection" aria-labelledby="resultsTitle" hidden>
+      <div class="results-heading">
+        <div>
+          <p class="section-kicker">FINAL RESULTS</p>
+          <h2 id="resultsTitle">総合結果</h2>
+        </div>
+        <button type="button" class="button" id="hideResultsButton">結果を隠す</button>
+      </div>
+
+      <div class="summary-grid">
+        <article class="panel result-panel">
+          <div class="section-heading compact">
+            <div>
+              <p class="section-kicker">TEAM STANDINGS</p>
+              <h2>チーム総合</h2>
+            </div>
+          </div>
+          <div class="team-cards" id="teamCards"></div>
+          <div class="event-wins" id="eventWins"></div>
+        </article>
+
+        <article class="panel result-panel">
+          <div class="section-heading compact">
+            <div>
+              <p class="section-kicker">INDIVIDUAL STANDINGS</p>
+              <h2>個人総合ランキング</h2>
+            </div>
+          </div>
+          <div class="ranking-table-wrap">
+            <table class="ranking-table">
+              <thead>
+                <tr>
+                  <th>順位</th>
+                  <th>参加者</th>
+                  <th>チーム</th>
+                  <th class="numeric">合計</th>
+                  <th class="numeric">入力</th>
+                </tr>
+              </thead>
+              <tbody id="individualRanking"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    入力内容はこの端末のブラウザに自動保存されます。
+  </footer>
+
+  <script src="app.js?v=20260724-mobile2"></script>
+</body>
+</html>
