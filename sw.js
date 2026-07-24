@@ -1,4 +1,4 @@
-const CACHE_NAME = "team-event-scoreboard-mobile-v2";
+const CACHE_NAME = "team-event-scoreboard-bonus-v6";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

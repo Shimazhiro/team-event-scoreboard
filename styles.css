@@ -67,7 +67,10 @@ summary:focus-visible {
   align-items: flex-start;
   gap: 1.5rem;
   padding: 2.6rem max(1rem, calc((100vw - 1160px) / 2)) 3.4rem;
-  background: #111827;
+  background:
+    linear-gradient(115deg, rgba(37, 99, 235, 0.24), transparent 38%),
+    linear-gradient(245deg, rgba(225, 29, 72, 0.22), transparent 42%),
+    #111827;
   color: #fff;
 }
 
@@ -187,6 +190,37 @@ summary:focus-visible {
   font-size: 0.76rem;
 }
 
+.team-count-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.team-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.1rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.team-a-count {
+  background: var(--team-a-soft);
+  color: var(--team-a);
+  border: 1px solid #bfdbfe;
+}
+
+.team-b-count {
+  background: var(--team-b-soft);
+  color: var(--team-b);
+  border: 1px solid #fecdd3;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -250,8 +284,44 @@ summary:focus-visible {
   align-items: end;
   padding: 0.78rem;
   border: 1px solid var(--line);
+  border-left-width: 5px;
   border-radius: 0.9rem;
   background: var(--panel-soft);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.participant-setting.team-a {
+  border-color: #bfdbfe;
+  border-left-color: var(--team-a);
+  background: var(--team-a-soft);
+}
+
+.participant-setting.team-b {
+  border-color: #fecdd3;
+  border-left-color: var(--team-b);
+  background: var(--team-b-soft);
+}
+
+.participant-setting.team-a .participant-number {
+  background: var(--team-a);
+}
+
+.participant-setting.team-b .participant-number {
+  background: var(--team-b);
+}
+
+.participant-team-select.team-a {
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  background: #fff;
+  font-weight: 850;
+}
+
+.participant-team-select.team-b {
+  border-color: #fda4af;
+  color: #be123c;
+  background: #fff;
+  font-weight: 850;
 }
 
 .participant-number {
@@ -1213,6 +1283,18 @@ summary:focus-visible {
   }
 }
 
+
+@media (max-width: 560px) {
+  .team-count-summary {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .team-count {
+    flex: 1 1 0;
+  }
+}
+
 @media print {
   body { background: #fff; }
   .site-header { padding: 1rem; background: #fff; color: #000; }
@@ -1263,5 +1345,104 @@ summary:focus-visible {
   .ranking-table td:nth-child(2) {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+/* Completed-round live aggregation */
+.round-summary {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.7rem 0 0.9rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.5);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.round-summary strong {
+  color: #f8fafc;
+}
+
+.round-summary span {
+  color: #cbd5e1;
+}
+
+/* ITO: placement score + blame-vote adjustment */
+.ito-blame-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.ito-blame-field {
+  min-width: 0;
+}
+
+.ito-blame-select {
+  width: 100%;
+  min-height: 48px;
+}
+
+.ito-round-score {
+  min-width: 5.2rem;
+  padding: 0.48rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--panel-soft);
+  text-align: right;
+}
+
+.ito-round-score span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 850;
+}
+
+.ito-round-score strong {
+  display: block;
+  margin-top: 0.08rem;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ito-round-score.empty strong {
+  color: #94a3b8;
+  font-size: 0.78rem;
+}
+
+.round-note {
+  margin: 0.7rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.72rem;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.75rem;
+  font-weight: 750;
+  line-height: 1.55;
+}
+
+@media (max-width: 360px) {
+  .ito-blame-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .ito-round-score {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .ito-round-score strong {
+    margin-top: 0;
   }
 }

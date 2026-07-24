@@ -1,6 +1,6 @@
 {
-  "name": "8人複合競技スコアボード",
-  "short_name": "大会スコア",
+  "name": "8人頂上決戦！マルチ競技グランプリ",
+  "short_name": "8人頂上決戦",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f3f4f6",

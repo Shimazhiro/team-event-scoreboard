@@ -1,8 +1,8 @@
 "use strict";
 
 const STORAGE_KEY = "teamEventScoreboardV1";
-const APP_VERSION = 2;
-const RANK_POINTS = [480, 445, 410, 375, 345, 310, 275, 240];
+const APP_VERSION = 6;
+const RANK_POINTS = [450, 420, 390, 360, 330, 300, 270, 240];
 const ROUND_COUNT = 5;
 
 const EVENTS = [
@@ -10,7 +10,7 @@ const EVENTS = [
     id: "bowling",
     title: "ボウリング",
     description: "3ゲームの合計を入力",
-    rule: "各自3ゲームのスコアを入力します。3ゲーム合計を個人点として使い、240～480点の範囲に収めます。チーム点は4人分の合計です。",
+    rule: "各自3ゲームのスコアを入力します。3ゲームの実スコア合計を、そのまま個人点として使います。最低点・最高点の制限はありません。チーム点は4人分の合計です。",
     type: "direct",
     fields: [
       { key: "g1", label: "1ゲーム", short: "1G", min: 0, max: 300 },
@@ -22,7 +22,7 @@ const EVENTS = [
     id: "pudding",
     title: "2.5kgプリン大食い",
     description: "食べた量とチーム結果を入力",
-    rule: "個人点＝250＋食べた量（g）÷5＋チーム補正です。先に完食したチームは各自＋20点、後に完食は補正なし、残食・ギブアップは各自－20点です。最終得点は240～480点に収めます。",
+    rule: "個人点＝250＋食べた量（g）÷5＋チーム補正です。先に完食したチームは各自＋20点、後に完食は補正なし、残食・ギブアップは各自－20点です。最終得点は240～450点に収めます。",
     type: "direct",
     fields: [
       { key: "grams", label: "食べた量（g）", short: "食べた量", min: 0, max: 2500, wide: true }
@@ -32,35 +32,35 @@ const EVENTS = [
     id: "pokemon",
     title: "ポケモンチャンピオン",
     description: "1～8位決定トーナメント",
-    rule: "全員が3試合を行う順位決定トーナメントです。準々決勝の勝者は1～4位側、敗者は5～8位側へ進み、決勝・3位・5位・7位決定戦で全順位を確定します。順位点は1位480点～8位240点です。",
+    rule: "全員が3試合を行う順位決定トーナメントです。準々決勝の勝者は1～4位側、敗者は5～8位側へ進み、決勝・3位・5位・7位決定戦で全順位を確定します。順位点は1位450点～8位240点です。",
     type: "tournament"
   },
   {
     id: "ito",
     title: "ITO",
-    description: "5ラウンドを0・1・2点で入力",
-    rule: "各ラウンドで、自分のカードが正しい位置なら2点、正解から1つ隣なら1点、2つ以上離れたら0点です。5ラウンド合計で順位を決め、1位480点～8位240点へ変換します。同点者は該当順位点の平均です。",
+    description: "ラウンド得点をそのまま加算",
+    rule: "各ラウンドで、自分のカードが正しい位置なら30点、正解から1つ隣なら20点、2つ以上離れたら0点です。並びに失敗した場合は、最も原因になったと思う人へ戦犯票を投じられます。戦犯票は1票につき－5点、1ラウンド最大－20点で、ラウンド得点は0点未満になりません。8人全員の位置入力が完了したラウンドだけを自動集計し、獲得点をそのまま個人点・チーム点へ加算します。",
     type: "ito"
   },
   {
     id: "smash",
     title: "スマブラ",
     description: "1～8位決定トーナメント",
-    rule: "ポケモンと同じ順位決定トーナメントです。全員が3試合を行い、1～8位まで確定します。順位点は1位480点～8位240点です。",
+    rule: "ポケモンと同じ順位決定トーナメントです。全員が3試合を行い、1～8位まで確定します。順位点は1位450点～8位240点です。",
     type: "tournament"
   },
   {
     id: "wordwolf",
     title: "ワードウルフ",
-    description: "アプリの役職抽選をそのまま使用",
-    rule: "5ラウンド行います。市民は狼への正解投票2点・誤投票0点、狼は処刑されず勝利2点・処刑後に市民のお題を当てた場合1点・敗北0点です。合計点で順位を決め、1位480点～8位240点へ変換します。",
+    description: "ラウンド得点をそのまま加算",
+    rule: "使用するアプリの役職抽選をそのまま使用します。市民はワードウルフへの正解投票30点・誤投票0点、ワードウルフは処刑されず勝利30点・処刑後に市民側のお題を当てた場合20点・敗北0点です。8人全員の入力が完了したラウンドだけを自動集計し、獲得点をそのまま個人点・チーム点へ加算します。",
     type: "wordwolf"
   },
   {
     id: "futsal",
     title: "フットサル",
     description: "試合結果と個人成績を入力",
-    rule: "個人点＝240＋試合結果補正（勝利40点・引分20点）＋ゴール×30＋アシスト×20＋相手チームからの貢献票×10です。最終得点は240～480点に収めます。",
+    rule: "個人点＝240＋試合結果補正（勝利40点・引分20点）＋ゴール×30＋アシスト×20＋相手チームからの貢献票×10です。最終得点は240～450点に収めます。",
     type: "direct",
     fields: [
       { key: "goals", label: "ゴール", short: "ゴール", min: 0, max: 99 },
@@ -87,12 +87,16 @@ const TOURNAMENT_MATCHES = [
 
 const WORDWOLF_OPTIONS = [
   { value: "", label: "未入力", score: null },
-  { value: "citizen_correct", label: "市民：狼へ正しく投票（2点）", score: 2 },
-  { value: "citizen_wrong", label: "市民：誤投票（0点）", score: 0 },
-  { value: "wolf_safe", label: "狼：処刑されず勝利（2点）", score: 2 },
-  { value: "wolf_guess", label: "狼：処刑後にお題正解（1点）", score: 1 },
-  { value: "wolf_lose", label: "狼：敗北（0点）", score: 0 }
+  { value: "citizen_correct", label: "市民：ワードウルフへ正しく投票（30点）", score: 30 },
+  { value: "citizen_wrong", label: "市民：間違った人へ投票（0点）", score: 0 },
+  { value: "wolf_safe", label: "ワードウルフ：処刑されず勝利（30点）", score: 30 },
+  { value: "wolf_guess", label: "ワードウルフ：処刑後にお題正解（20点）", score: 20 },
+  { value: "wolf_lose", label: "ワードウルフ：処刑され敗北（0点）", score: 0 }
 ];
+
+const ITO_POSITION_SCORES = { 0: 0, 1: 20, 2: 30 };
+const ITO_BLAME_PENALTY_PER_VOTE = 5;
+const ITO_BLAME_PENALTY_CAP = 20;
 
 const activeRounds = { ito: 0, wordwolf: 0 };
 let saveTimer = null;
@@ -149,7 +153,7 @@ function createDefaultState() {
       bowling: { players: blankPlayerFields(players, ["g1", "g2", "g3"]) },
       pudding: { players: blankPlayerFields(players, ["grams"]), teamStatus: { A: "", B: "" } },
       pokemon: { tournament: { seeds: [], winners: {} } },
-      ito: { rounds: blankRounds(players) },
+      ito: { rounds: blankRounds(players), blameVotes: blankNumericRounds(players) },
       smash: { tournament: { seeds: [], winners: {} } },
       wordwolf: { rounds: blankRounds(players) },
       futsal: { players: blankPlayerFields(players, ["goals", "assists", "votes"]), result: "" }
@@ -166,6 +170,10 @@ function blankPlayerFields(players, fields) {
 
 function blankRounds(players) {
   return Object.fromEntries(players.map((player) => [player.id, Array(ROUND_COUNT).fill("")]));
+}
+
+function blankNumericRounds(players) {
+  return Object.fromEntries(players.map((player) => [player.id, Array(ROUND_COUNT).fill(0)]));
 }
 
 function loadState() {
@@ -202,6 +210,7 @@ function normalizeState() {
   };
   normalizeTournamentEvent("pokemon");
   normalizeRoundEvent("ito");
+  normalizeItoBlameVotes();
   normalizeTournamentEvent("smash");
   normalizeRoundEvent("wordwolf");
   normalizeDirectEvent("futsal", ["goals", "assists", "votes"]);
@@ -239,6 +248,17 @@ function normalizeRoundEvent(eventId) {
   });
 }
 
+function normalizeItoBlameVotes() {
+  state.events.ito.blameVotes ??= {};
+  state.players.forEach((player) => {
+    const values = Array.isArray(state.events.ito.blameVotes[player.id])
+      ? state.events.ito.blameVotes[player.id].slice(0, ROUND_COUNT)
+      : [];
+    while (values.length < ROUND_COUNT) values.push(0);
+    state.events.ito.blameVotes[player.id] = values.map((value) => clamp(Math.trunc(toNumber(value)), 0, 8));
+  });
+}
+
 function saveState() {
   clearTimeout(saveTimer);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -252,7 +272,7 @@ function saveState() {
 
 function renderParticipants() {
   elements.participantsGrid.innerHTML = state.players.map((player, index) => `
-    <div class="participant-setting" data-player-setting="${player.id}">
+    <div class="participant-setting team-${player.team.toLowerCase()}" data-player-setting="${player.id}">
       <span class="participant-number">${index + 1}</span>
       <label>
         <span class="field-label">参加者名</span>
@@ -260,7 +280,7 @@ function renderParticipants() {
       </label>
       <label class="team-field">
         <span class="field-label">チーム</span>
-        <select class="select-input" data-player-team-select="${player.id}" aria-label="${escapeHtml(displayName(player))}のチーム">
+        <select class="select-input participant-team-select team-${player.team.toLowerCase()}" data-player-team-select="${player.id}" aria-label="${escapeHtml(displayName(player))}のチーム">
           <option value="A" ${player.team === "A" ? "selected" : ""}>Aチーム</option>
           <option value="B" ${player.team === "B" ? "selected" : ""}>Bチーム</option>
         </select>
@@ -282,6 +302,7 @@ function renderParticipants() {
     select.addEventListener("change", () => {
       const player = getPlayer(select.dataset.playerTeamSelect);
       player.team = select.value;
+      updateParticipantTeamAppearance(player.id);
       ["pokemon", "smash"].forEach((eventId) => resetTournamentIfTeamInvalid(eventId));
       const openIds = getOpenEventIds();
       renderEvents(openIds);
@@ -440,13 +461,19 @@ function renderDirectInputs(event) {
 
 function renderIto() {
   const roundIndex = activeRounds.ito;
+  const completedRounds = getCompletedRoundIndexes("ito");
   return `
     ${renderRoundTabs("ito", roundIndex)}
-    <p class="round-instructions">正しい位置＝2点／1つ隣＝1点／2つ以上離れた＝0点</p>
+    <p class="round-instructions">正しい位置＝30点／1つ隣＝20点／2つ以上離れた＝0点。戦犯票は1票－5点（最大－20点・ラウンド最低0点）です。</p>
+    ${renderRoundSummary("ito", roundIndex)}
     <div class="round-player-list">
       ${state.players.map((player) => {
         const selected = state.events.ito.rounds[player.id][roundIndex];
-        const total = roundTotal("ito", player.id);
+        const blameVotes = Number(state.events.ito.blameVotes[player.id][roundIndex] || 0);
+        const total = roundTotal("ito", player.id, completedRounds);
+        const currentRoundScore = hasRoundValue("ito", player.id, roundIndex)
+          ? calculateItoRoundScore(player.id, roundIndex)
+          : null;
         return `
           <div class="round-player-entry team-${player.team.toLowerCase()}">
             <div class="round-player-header">
@@ -454,32 +481,51 @@ function renderIto() {
                 <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
                 <span class="player-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
               </div>
-              <span class="live-score">合計 ${total}点</span>
+              <span class="live-score ${completedRounds.length ? "" : "empty"}">${completedRounds.length ? `累計 ${formatScore(total)}点` : "未集計"}</span>
             </div>
-            <div class="score-choice" role="group" aria-label="${escapeHtml(displayName(player))} ラウンド${roundIndex + 1}">
-              ${[0, 1, 2].map((value) => `
-                <button type="button" class="choice-button ${String(selected) === String(value) ? "selected" : ""}" data-ito-choice="${player.id}:${roundIndex}:${value}">
-                  <strong>${value}</strong>${value === 2 ? "正しい" : value === 1 ? "1つ隣" : "2つ以上"}
+            <div class="score-choice" role="group" aria-label="${escapeHtml(displayName(player))} ラウンド${roundIndex + 1}の位置結果">
+              ${[
+                { value: 0, score: 0, label: "2つ以上" },
+                { value: 1, score: 20, label: "1つ隣" },
+                { value: 2, score: 30, label: "正しい" }
+              ].map((option) => `
+                <button type="button" class="choice-button ${String(selected) === String(option.value) ? "selected" : ""}" data-ito-choice="${player.id}:${roundIndex}:${option.value}">
+                  <strong>${option.score}</strong>${option.label}
                 </button>
               `).join("")}
+            </div>
+            <div class="ito-blame-row">
+              <label class="ito-blame-field">
+                <span class="field-label">戦犯票</span>
+                <select class="select-input ito-blame-select" data-ito-blame="${player.id}:${roundIndex}" aria-label="${escapeHtml(displayName(player))} ラウンド${roundIndex + 1}の戦犯票">
+                  ${Array.from({ length: 9 }, (_, votes) => `<option value="${votes}" ${blameVotes === votes ? "selected" : ""}>${votes}票${votes ? `（－${Math.min(votes * ITO_BLAME_PENALTY_PER_VOTE, ITO_BLAME_PENALTY_CAP)}点）` : ""}</option>`).join("")}
+                </select>
+              </label>
+              <div class="ito-round-score ${currentRoundScore === null ? "empty" : ""}">
+                <span>このR</span>
+                <strong>${currentRoundScore === null ? "未入力" : `${formatScore(currentRoundScore)}点`}</strong>
+              </div>
             </div>
           </div>
         `;
       }).join("")}
     </div>
+    <p class="round-note">並びが成功した場合は全員0票のままで構いません。失敗時だけ、投票結果を該当者へ入力してください。</p>
     ${renderRoundNavigation("ito", roundIndex)}
   `;
 }
 
 function renderWordwolf() {
   const roundIndex = activeRounds.wordwolf;
+  const completedRounds = getCompletedRoundIndexes("wordwolf");
   return `
     ${renderRoundTabs("wordwolf", roundIndex)}
-    <p class="round-instructions">アプリで表示された役職と、そのラウンドの結果を各自1つ選びます。</p>
+    <p class="round-instructions">各ラウンドの結果を選ぶと、0点・20点・30点がそのまま累積されます。</p>
+    ${renderRoundSummary("wordwolf", roundIndex)}
     <div class="round-player-list">
       ${state.players.map((player) => {
         const selected = state.events.wordwolf.rounds[player.id][roundIndex];
-        const total = roundTotal("wordwolf", player.id);
+        const total = roundTotal("wordwolf", player.id, completedRounds);
         return `
           <div class="round-player-entry team-${player.team.toLowerCase()}">
             <div class="round-player-header">
@@ -487,7 +533,7 @@ function renderWordwolf() {
                 <span class="team-badge ${player.team.toLowerCase()}">${player.team}</span>
                 <span class="player-name" data-player-name-id="${player.id}">${escapeHtml(displayName(player))}</span>
               </div>
-              <span class="live-score">合計 ${total}点</span>
+              <span class="live-score ${completedRounds.length ? "" : "empty"}">${completedRounds.length ? `累計 ${formatScore(total)}点` : "未集計"}</span>
             </div>
             <label>
               <span class="field-label">ラウンド${roundIndex + 1}の結果</span>
@@ -512,6 +558,21 @@ function renderRoundTabs(eventId, activeIndex) {
       }).join("")}
     </div>
   `;
+}
+
+function renderRoundSummary(eventId, activeIndex) {
+  const completedRounds = getCompletedRoundIndexes(eventId);
+  const entered = getRoundEnteredCount(eventId, activeIndex);
+  const completedText = completedRounds.length
+    ? `集計対象：${completedRounds.map((index) => `R${index + 1}`).join("・")}（${completedRounds.length}ラウンド・得点を直接加算）`
+    : "集計対象：まだありません";
+  const activeComplete = completedRounds.includes(activeIndex);
+  const activeText = activeComplete
+    ? `R${activeIndex + 1}は8人全員入力済みです。`
+    : entered > 0
+      ? `R${activeIndex + 1}入力中（${entered}/8人）。8人全員の入力後に自動で集計されます。`
+      : `R${activeIndex + 1}は未入力です。`;
+  return `<div class="round-summary"><strong>${completedText}</strong><span>${activeText}</span></div>`;
 }
 
 function renderRoundNavigation(eventId, roundIndex) {
@@ -677,6 +738,16 @@ function bindEventActions(root = elements.eventsContainer) {
     });
   });
 
+  root.querySelectorAll("[data-ito-blame]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const [playerId, round] = select.dataset.itoBlame.split(":");
+      state.events.ito.blameVotes[playerId][Number(round)] = clamp(Math.trunc(toNumber(select.value)), 0, 8);
+      saveState();
+      rerenderSingleEvent("ito");
+      updateAll();
+    });
+  });
+
   root.querySelectorAll("[data-wordwolf-choice]").forEach((select) => {
     select.addEventListener("change", () => {
       const [playerId, round] = select.dataset.wordwolfChoice.split(":");
@@ -729,11 +800,6 @@ function bindGlobalActions() {
   elements.resetButton.addEventListener("click", resetAllData);
 
   elements.revealResultsButton.addEventListener("click", () => {
-    const incomplete = EVENTS.filter((event) => !isEventComplete(event.id));
-    const message = incomplete.length
-      ? `未入力の競技が${incomplete.length}件あります（${incomplete.map((event) => event.title).join("、")}）。現在の内容で結果を発表しますか？`
-      : "総合結果を発表しますか？";
-    if (!confirm(message)) return;
     elements.resultsSection.hidden = false;
     elements.resultsSection.setAttribute("aria-hidden", "false");
     updateSummaries();
@@ -757,7 +823,10 @@ function updateAll() {
 
 function updateTeamValidation() {
   const counts = countTeams();
-  elements.teamCountPill.textContent = `A ${counts.A}人 / B ${counts.B}人`;
+  elements.teamCountPill.innerHTML = `
+    <span class="team-count team-a-count">Aチーム ${counts.A}人</span>
+    <span class="team-count team-b-count">Bチーム ${counts.B}人</span>
+  `;
   elements.teamValidation.textContent = counts.A === 4 && counts.B === 4
     ? ""
     : `チーム人数を4人ずつにしてください（現在：A ${counts.A}人 / B ${counts.B}人）。`;
@@ -775,7 +844,9 @@ function updateEventViews() {
     const status = document.querySelector(`[data-event-status="${event.id}"]`);
     const complete = isEventComplete(event.id);
     if (status) {
-      status.textContent = complete ? "入力完了" : eventProgressLabel(event.id);
+      status.textContent = event.type === "ito" || event.type === "wordwolf"
+        ? eventProgressLabel(event.id)
+        : complete ? "入力完了" : eventProgressLabel(event.id);
       status.classList.toggle("complete", complete);
     }
 
@@ -873,14 +944,14 @@ function calculateEventScore(eventId, playerId) {
   if (eventId === "bowling") {
     const data = state.events.bowling.players[playerId];
     if (![data.g1, data.g2, data.g3].every(hasValue)) return null;
-    return clamp(toNumber(data.g1) + toNumber(data.g2) + toNumber(data.g3), 240, 480);
+    return toNumber(data.g1) + toNumber(data.g2) + toNumber(data.g3);
   }
 
   if (eventId === "pudding") {
     const data = state.events.pudding.players[playerId];
     if (!hasValue(data.grams)) return null;
     const modifier = { first: 20, complete: 0, leftover: -20, "": 0 }[state.events.pudding.teamStatus[player.team] || ""] || 0;
-    return roundToOne(clamp(250 + toNumber(data.grams) / 5 + modifier, 240, 480));
+    return roundToOne(clamp(250 + toNumber(data.grams) / 5 + modifier, 240, 450));
   }
 
   if (eventId === "pokemon" || eventId === "smash") {
@@ -890,45 +961,45 @@ function calculateEventScore(eventId, playerId) {
   }
 
   if (eventId === "ito" || eventId === "wordwolf") {
-    const rankingScores = getRankConvertedScores(eventId);
-    return rankingScores[playerId] ?? null;
+    const completedRounds = getCompletedRoundIndexes(eventId);
+    return completedRounds.length ? roundTotal(eventId, playerId, completedRounds) : null;
   }
 
   if (eventId === "futsal") {
     const data = state.events.futsal.players[playerId];
     if (![data.goals, data.assists, data.votes].every(hasValue) || !state.events.futsal.result) return null;
     const resultBonus = state.events.futsal.result === "draw" ? 20 : state.events.futsal.result === player.team ? 40 : 0;
-    return clamp(240 + resultBonus + toNumber(data.goals) * 30 + toNumber(data.assists) * 20 + toNumber(data.votes) * 10, 240, 480);
+    return clamp(240 + resultBonus + toNumber(data.goals) * 30 + toNumber(data.assists) * 20 + toNumber(data.votes) * 10, 240, 450);
   }
 
   return null;
 }
 
-function getRankConvertedScores(eventId) {
-  const complete = state.players.every((player) => state.events[eventId].rounds[player.id].every(hasRoundEntry));
-  if (!complete) return {};
-
-  const performances = state.players.map((player) => ({ playerId: player.id, value: roundTotal(eventId, player.id) }))
-    .sort((a, b) => b.value - a.value || a.playerId.localeCompare(b.playerId));
-
-  const result = {};
-  let index = 0;
-  while (index < performances.length) {
-    let end = index + 1;
-    while (end < performances.length && performances[end].value === performances[index].value) end += 1;
-    const average = RANK_POINTS.slice(index, end).reduce((sum, value) => sum + value, 0) / (end - index);
-    for (let cursor = index; cursor < end; cursor += 1) result[performances[cursor].playerId] = roundToOne(average);
-    index = end;
-  }
-  return result;
+function calculateItoRoundScore(playerId, roundIndex) {
+  const positionValue = state.events.ito.rounds[playerId][roundIndex];
+  if (!hasValue(positionValue)) return null;
+  const baseScore = ITO_POSITION_SCORES[Number(positionValue)] ?? 0;
+  const votes = clamp(Math.trunc(toNumber(state.events.ito.blameVotes[playerId][roundIndex])), 0, 8);
+  const penalty = Math.min(votes * ITO_BLAME_PENALTY_PER_VOTE, ITO_BLAME_PENALTY_CAP);
+  return Math.max(0, baseScore - penalty);
 }
 
-function roundTotal(eventId, playerId) {
-  return state.events[eventId].rounds[playerId].reduce((sum, value) => {
-    if (eventId === "ito") return sum + (hasRoundEntry(value) ? Number(value) : 0);
+function roundTotal(eventId, playerId, roundIndexes = getCompletedRoundIndexes(eventId)) {
+  return roundIndexes.reduce((sum, roundIndex) => {
+    if (eventId === "ito") return sum + (calculateItoRoundScore(playerId, roundIndex) ?? 0);
+    const value = state.events[eventId].rounds[playerId][roundIndex];
     const option = WORDWOLF_OPTIONS.find((item) => item.value === value);
     return sum + (option?.score ?? 0);
   }, 0);
+}
+
+function getCompletedRoundIndexes(eventId) {
+  return Array.from({ length: ROUND_COUNT }, (_, index) => index)
+    .filter((roundIndex) => state.players.every((player) => hasRoundValue(eventId, player.id, roundIndex)));
+}
+
+function getRoundEnteredCount(eventId, roundIndex) {
+  return state.players.filter((player) => hasRoundValue(eventId, player.id, roundIndex)).length;
 }
 
 function getEventTeamTotals(eventId) {
@@ -955,8 +1026,17 @@ function eventProgressLabel(eventId) {
     return `${completed} / 12試合`;
   }
   if (eventId === "ito" || eventId === "wordwolf") {
-    const entered = state.players.reduce((sum, player) => sum + state.events[eventId].rounds[player.id].filter(hasRoundEntry).length, 0);
-    return `${entered} / ${state.players.length * ROUND_COUNT}入力`;
+    const completedRounds = getCompletedRoundIndexes(eventId);
+    const partialRounds = Array.from({ length: ROUND_COUNT }, (_, index) => ({
+      index,
+      entered: getRoundEnteredCount(eventId, index)
+    })).filter((round) => round.entered > 0 && round.entered < state.players.length);
+    if (completedRounds.length === ROUND_COUNT) return "全5R完了";
+    if (!completedRounds.length && !partialRounds.length) return "未入力";
+    const completedText = completedRounds.length ? `${completedRounds.length}R集計済み` : "未集計";
+    if (!partialRounds.length) return completedText;
+    const current = partialRounds[0];
+    return `${completedText} / R${current.index + 1}入力中 ${current.entered}/8`;
   }
   const entered = state.players.filter((player) => calculateEventScore(eventId, player.id) !== null).length;
   return `${entered} / 8人`;
@@ -1060,6 +1140,19 @@ function getTournamentRanking(eventId) {
     result.push(wantsWinner ? winner : participants.find((id) => id !== winner) || null);
   });
   return result;
+}
+
+function updateParticipantTeamAppearance(playerId) {
+  const player = getPlayer(playerId);
+  const wrapper = document.querySelector(`[data-player-setting="${playerId}"]`);
+  if (!player || !wrapper) return;
+  wrapper.classList.toggle("team-a", player.team === "A");
+  wrapper.classList.toggle("team-b", player.team === "B");
+  const select = wrapper.querySelector(".participant-team-select");
+  if (select) {
+    select.classList.toggle("team-a", player.team === "A");
+    select.classList.toggle("team-b", player.team === "B");
+  }
 }
 
 function refreshParticipantNames(playerId) {
