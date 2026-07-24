@@ -1,7 +1,7 @@
 "use strict";
 
 const STORAGE_KEY = "teamEventScoreboardV1";
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 const RANK_POINTS = [450, 420, 390, 360, 330, 300, 270, 240];
 const ROUND_COUNT = 5;
 
@@ -45,8 +45,8 @@ const EVENTS = [
   {
     id: "smash",
     title: "スマブラ",
-    description: "1～8位決定トーナメント",
-    rule: "ポケモンと同じ順位決定トーナメントです。全員が3試合を行い、1～8位まで確定します。順位点は1位450点～8位240点です。",
+    description: "勝者側＋敗者側トーナメント",
+    rule: "勝者側トーナメントの敗者が、敗者側トーナメントへ段階的に合流する14試合方式です。勝者側優勝者は最終決戦で待機し、敗者側を勝ち上がった1人と優勝を争います。最終決戦のリセット戦は行いません。順位点は従来どおり1位450点～8位240点です。同じ段階で敗退した5・6位、7・8位は同率として該当順位点を平均します。",
     type: "tournament"
   },
   {
@@ -70,7 +70,7 @@ const EVENTS = [
   }
 ];
 
-const TOURNAMENT_MATCHES = [
+const POKEMON_TOURNAMENT_MATCHES = [
   { id: "q1", label: "準々決勝 1", section: "準々決勝" },
   { id: "q2", label: "準々決勝 2", section: "準々決勝" },
   { id: "q3", label: "準々決勝 3", section: "準々決勝" },
@@ -84,6 +84,27 @@ const TOURNAMENT_MATCHES = [
   { id: "fifth", label: "5位決定戦", section: "順位決定戦" },
   { id: "seventh", label: "7位決定戦", section: "順位決定戦" }
 ];
+
+const SMASH_TOURNAMENT_MATCHES = [
+  { id: "q1", label: "1回戦 1", section: "勝者側 1回戦" },
+  { id: "q2", label: "1回戦 2", section: "勝者側 1回戦" },
+  { id: "q3", label: "1回戦 3", section: "勝者側 1回戦" },
+  { id: "q4", label: "1回戦 4", section: "勝者側 1回戦" },
+  { id: "w1", label: "2回戦 1", section: "勝者側 2回戦" },
+  { id: "w2", label: "2回戦 2", section: "勝者側 2回戦" },
+  { id: "wfinal", label: "勝者側 決勝", section: "勝者側 決勝" },
+  { id: "l1", label: "敗者側 1回戦 1", section: "敗者側 1回戦" },
+  { id: "l2", label: "敗者側 1回戦 2", section: "敗者側 1回戦" },
+  { id: "l3", label: "敗者側 2回戦 1", section: "敗者側 2回戦" },
+  { id: "l4", label: "敗者側 2回戦 2", section: "敗者側 2回戦" },
+  { id: "l5", label: "敗者側 3回戦", section: "敗者側 3回戦" },
+  { id: "lfinal", label: "敗者側 決勝", section: "敗者側 決勝" },
+  { id: "grand", label: "最終決戦", section: "最終決戦" }
+];
+
+function getTournamentMatches(eventId) {
+  return eventId === "smash" ? SMASH_TOURNAMENT_MATCHES : POKEMON_TOURNAMENT_MATCHES;
+}
 
 const WORDWOLF_OPTIONS = [
   { value: "", label: "未入力", score: null },
@@ -587,27 +608,29 @@ function renderRoundNavigation(eventId, roundIndex) {
 function renderTournament(eventId) {
   const tournament = state.events[eventId].tournament;
   if (tournament.seeds.length !== 8) {
-    return '<p class="round-instructions">上の「組み合わせを作成」を押すと、初戦が別チーム同士になるように組み合わせます。</p>';
+    const explanation = eventId === "smash"
+      ? "上の「組み合わせを作成」を押すと、初戦が別チーム同士になる勝者側＋敗者側トーナメントを作成します。"
+      : "上の「組み合わせを作成」を押すと、初戦が別チーム同士になるように組み合わせます。";
+    return `<p class="round-instructions">${explanation}</p>`;
   }
 
   sanitizeTournament(eventId);
-  const sections = [...new Set(TOURNAMENT_MATCHES.map((match) => match.section))];
-  const ranking = getTournamentRanking(eventId);
+  const matches = getTournamentMatches(eventId);
+  const sections = [...new Set(matches.map((match) => match.section))];
+  const placements = getTournamentPlacements(eventId);
 
   return `
+    ${eventId === "smash" ? '<p class="round-instructions">勝者側で一度負けた選手は敗者側へ移動します。最終決戦は1試合のみで、リセット戦は行いません。</p>' : ""}
     ${sections.map((section) => `
       <section class="tournament-section">
         <h4>${section}</h4>
         <div class="match-grid">
-          ${TOURNAMENT_MATCHES.filter((match) => match.section === section).map((match) => renderMatchCard(eventId, match)).join("")}
+          ${matches.filter((match) => match.section === section).map((match) => renderMatchCard(eventId, match)).join("")}
         </div>
       </section>
     `).join("")}
     <div class="tournament-ranking">
-      ${Array.from({ length: 8 }, (_, index) => {
-        const playerId = ranking[index];
-        return `<div class="ranking-chip"><strong>${index + 1}位・${RANK_POINTS[index]}点</strong><span>${playerId ? escapeHtml(displayName(getPlayer(playerId))) : "未確定"}</span></div>`;
-      }).join("")}
+      ${placements.map((placement) => `<div class="ranking-chip"><strong>${placement.label}・${formatScore(placement.score)}点</strong><span>${placement.playerId ? escapeHtml(displayName(getPlayer(placement.playerId))) : "未確定"}</span></div>`).join("")}
     </div>
   `;
 }
@@ -955,9 +978,8 @@ function calculateEventScore(eventId, playerId) {
   }
 
   if (eventId === "pokemon" || eventId === "smash") {
-    const ranking = getTournamentRanking(eventId);
-    const index = ranking.indexOf(playerId);
-    return index === -1 ? null : RANK_POINTS[index];
+    const placement = getTournamentPlacements(eventId).find((item) => item.playerId === playerId);
+    return placement?.playerId ? placement.score : null;
   }
 
   if (eventId === "ito" || eventId === "wordwolf") {
@@ -1022,8 +1044,9 @@ function eventProgressLabel(eventId) {
   if (eventId === "pokemon" || eventId === "smash") {
     const tournament = state.events[eventId].tournament;
     if (tournament.seeds.length !== 8) return "未作成";
-    const completed = Object.keys(tournament.winners).length;
-    return `${completed} / 12試合`;
+    const matchIds = new Set(getTournamentMatches(eventId).map((match) => match.id));
+    const completed = Object.keys(tournament.winners).filter((id) => matchIds.has(id)).length;
+    return `${completed} / ${matchIds.size}試合`;
   }
   if (eventId === "ito" || eventId === "wordwolf") {
     const completedRounds = getCompletedRoundIndexes(eventId);
@@ -1078,10 +1101,15 @@ function resetTournamentIfTeamInvalid(eventId) {
 function sanitizeTournament(eventId) {
   const tournament = state.events[eventId]?.tournament;
   if (!tournament) return;
+  const validMatchIds = new Set(getTournamentMatches(eventId).map((match) => match.id));
+  Object.keys(tournament.winners).forEach((matchId) => {
+    if (!validMatchIds.has(matchId)) delete tournament.winners[matchId];
+  });
+
   let changed = true;
   while (changed) {
     changed = false;
-    TOURNAMENT_MATCHES.forEach((match) => {
+    getTournamentMatches(eventId).forEach((match) => {
       const participants = getMatchParticipants(eventId, match.id);
       const winner = tournament.winners[match.id];
       if (winner && !participants.includes(winner)) {
@@ -1103,11 +1131,28 @@ function getMatchParticipants(eventId, matchId) {
     return winner ? participants.find((participant) => participant && participant !== winner) || null : null;
   };
 
+  if (matchId === "q1") return [seeds[0] || null, seeds[1] || null];
+  if (matchId === "q2") return [seeds[2] || null, seeds[3] || null];
+  if (matchId === "q3") return [seeds[4] || null, seeds[5] || null];
+  if (matchId === "q4") return [seeds[6] || null, seeds[7] || null];
+
+  if (eventId === "smash") {
+    switch (matchId) {
+      case "w1": return [winnerOf("q1"), winnerOf("q2")];
+      case "w2": return [winnerOf("q3"), winnerOf("q4")];
+      case "wfinal": return [winnerOf("w1"), winnerOf("w2")];
+      case "l1": return [loserOf("q1"), loserOf("q2")];
+      case "l2": return [loserOf("q3"), loserOf("q4")];
+      case "l3": return [winnerOf("l1"), loserOf("w1")];
+      case "l4": return [winnerOf("l2"), loserOf("w2")];
+      case "l5": return [winnerOf("l3"), winnerOf("l4")];
+      case "lfinal": return [winnerOf("l5"), loserOf("wfinal")];
+      case "grand": return [winnerOf("wfinal"), winnerOf("lfinal")];
+      default: return [null, null];
+    }
+  }
+
   switch (matchId) {
-    case "q1": return [seeds[0] || null, seeds[1] || null];
-    case "q2": return [seeds[2] || null, seeds[3] || null];
-    case "q3": return [seeds[4] || null, seeds[5] || null];
-    case "q4": return [seeds[6] || null, seeds[7] || null];
     case "s1": return [winnerOf("q1"), winnerOf("q2")];
     case "s2": return [winnerOf("q3"), winnerOf("q4")];
     case "l1": return [loserOf("q1"), loserOf("q2")];
@@ -1120,26 +1165,48 @@ function getMatchParticipants(eventId, matchId) {
   }
 }
 
-function getTournamentRanking(eventId) {
-  const winners = state.events[eventId].tournament.winners;
-  const result = [];
+function completedMatchResult(eventId, matchId, wantsWinner) {
+  const participants = getMatchParticipants(eventId, matchId);
+  const winner = state.events[eventId].tournament.winners[matchId];
+  if (!winner || participants.some((id) => !id)) return null;
+  return wantsWinner ? winner : participants.find((id) => id !== winner) || null;
+}
+
+function averageRankScore(startIndex, count) {
+  return roundToOne(RANK_POINTS.slice(startIndex, startIndex + count).reduce((sum, score) => sum + score, 0) / count);
+}
+
+function getTournamentPlacements(eventId) {
+  if (eventId === "smash") {
+    const fifthScore = averageRankScore(4, 2);
+    const seventhScore = averageRankScore(6, 2);
+    return [
+      { label: "1位", score: RANK_POINTS[0], playerId: completedMatchResult(eventId, "grand", true) },
+      { label: "2位", score: RANK_POINTS[1], playerId: completedMatchResult(eventId, "grand", false) },
+      { label: "3位", score: RANK_POINTS[2], playerId: completedMatchResult(eventId, "lfinal", false) },
+      { label: "4位", score: RANK_POINTS[3], playerId: completedMatchResult(eventId, "l5", false) },
+      { label: "同率5位", score: fifthScore, playerId: completedMatchResult(eventId, "l3", false) },
+      { label: "同率5位", score: fifthScore, playerId: completedMatchResult(eventId, "l4", false) },
+      { label: "同率7位", score: seventhScore, playerId: completedMatchResult(eventId, "l1", false) },
+      { label: "同率7位", score: seventhScore, playerId: completedMatchResult(eventId, "l2", false) }
+    ];
+  }
+
   const placement = [
     ["final", true], ["final", false],
     ["third", true], ["third", false],
     ["fifth", true], ["fifth", false],
     ["seventh", true], ["seventh", false]
   ];
+  return placement.map(([matchId, wantsWinner], index) => ({
+    label: `${index + 1}位`,
+    score: RANK_POINTS[index],
+    playerId: completedMatchResult(eventId, matchId, wantsWinner)
+  }));
+}
 
-  placement.forEach(([matchId, wantsWinner]) => {
-    const participants = getMatchParticipants(eventId, matchId);
-    const winner = winners[matchId];
-    if (!winner || participants.some((id) => !id)) {
-      result.push(null);
-      return;
-    }
-    result.push(wantsWinner ? winner : participants.find((id) => id !== winner) || null);
-  });
-  return result;
+function getTournamentRanking(eventId) {
+  return getTournamentPlacements(eventId).map((placement) => placement.playerId);
 }
 
 function updateParticipantTeamAppearance(playerId) {
