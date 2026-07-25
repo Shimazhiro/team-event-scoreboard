@@ -7,7 +7,7 @@
   <meta name="description" content="4対4のチーム戦と個人王者を決める、8人・全7競技の総合決戦スコアボード">
   <title>8人頂上決戦！マルチ競技グランプリ</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20260724-smash7">
+  <link rel="stylesheet" href="styles.css?v=20260725-log8">
 </head>
 <body>
   <header class="site-header">
@@ -79,7 +79,10 @@
           <p class="section-kicker">FINAL RESULTS</p>
           <h2 id="resultsTitle">総合結果</h2>
         </div>
-        <button type="button" class="button" id="hideResultsButton">結果を隠す</button>
+        <div class="results-actions">
+          <button type="button" class="button primary" id="exportLogButton">大会ログを出力</button>
+          <button type="button" class="button" id="hideResultsButton">結果を隠す</button>
+        </div>
       </div>
 
       <div class="summary-grid">
@@ -124,6 +127,6 @@
     入力内容はこの端末のブラウザに自動保存されます。
   </footer>
 
-  <script src="app.js?v=20260724-smash7"></script>
+  <script src="app.js?v=20260725-log8"></script>
 </body>
 </html>

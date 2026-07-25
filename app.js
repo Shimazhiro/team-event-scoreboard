@@ -1,7 +1,7 @@
 "use strict";
 
 const STORAGE_KEY = "teamEventScoreboardV1";
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 const RANK_POINTS = [450, 420, 390, 360, 330, 300, 270, 240];
 const ROUND_COUNT = 5;
 
@@ -138,6 +138,7 @@ const elements = {
   resetButton: document.getElementById("resetButton"),
   revealResultsButton: document.getElementById("revealResultsButton"),
   hideResultsButton: document.getElementById("hideResultsButton"),
+  exportLogButton: document.getElementById("exportLogButton"),
   resultsSection: document.getElementById("resultsSection"),
   teamCards: document.getElementById("teamCards"),
   eventWins: document.getElementById("eventWins"),
@@ -819,6 +820,7 @@ function bindGlobalActions() {
   });
 
   elements.exportButton.addEventListener("click", exportJson);
+  elements.exportLogButton.addEventListener("click", exportCompetitionLog);
   elements.importInput.addEventListener("change", importJson);
   elements.resetButton.addEventListener("click", resetAllData);
 
@@ -1246,6 +1248,236 @@ function exportJson() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function exportCompetitionLog() {
+  const log = buildCompetitionLog();
+  const blob = new Blob(["\uFEFF", log], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const now = new Date();
+  const date = formatFileDate(now);
+  link.href = url;
+  link.download = `multi-event-grand-prix-log-${date}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function buildCompetitionLog() {
+  const now = new Date();
+  const standings = getOverallStandings();
+  const teamTotals = getOverallTeamTotals(standings);
+  const overallWinner = determineWinner(teamTotals.A, teamTotals.B);
+  const lines = [];
+
+  lines.push("8人頂上決戦！マルチ競技グランプリ 大会ログ");
+  lines.push(`出力日時：${now.toLocaleString("ja-JP")}`);
+  lines.push("");
+  lines.push("============================================================");
+  lines.push("参加者・チーム");
+  lines.push("============================================================");
+  ["A", "B"].forEach((team) => {
+    const members = state.players.filter((player) => player.team === team).map((player) => displayName(player));
+    lines.push(`${team}チーム：${members.join(" / ") || "参加者なし"}`);
+  });
+
+  lines.push("");
+  lines.push("============================================================");
+  lines.push("チーム総合結果");
+  lines.push("============================================================");
+  lines.push(`Aチーム：${formatScore(teamTotals.A)}点${overallWinner === "A" ? "（優勝）" : overallWinner === "draw" ? "（同点）" : ""}`);
+  lines.push(`Bチーム：${formatScore(teamTotals.B)}点${overallWinner === "B" ? "（優勝）" : overallWinner === "draw" ? "（同点）" : ""}`);
+  const wins = getEventWinCounts();
+  lines.push(`競技勝利数：Aチーム ${wins.A}勝 / Bチーム ${wins.B}勝 / 引き分け ${wins.draw}`);
+
+  lines.push("");
+  lines.push("============================================================");
+  lines.push("個人総合ランキング");
+  lines.push("============================================================");
+  standings.forEach((entry, index) => {
+    const perEvent = EVENTS.map((event) => {
+      const score = calculateEventScore(event.id, entry.player.id);
+      return `${event.title}:${score === null ? "未入力" : `${formatScore(score)}点`}`;
+    }).join(" / ");
+    lines.push(`${index + 1}位 ${displayName(entry.player)}（${entry.player.team}） ${formatScore(entry.total)}点`);
+    lines.push(`  ${perEvent}`);
+  });
+
+  EVENTS.forEach((event, index) => {
+    lines.push("");
+    lines.push("============================================================");
+    lines.push(`${index + 1}. ${event.title}`);
+    lines.push("============================================================");
+    lines.push(...buildEventLog(event.id));
+  });
+
+  lines.push("");
+  lines.push("============================================================");
+  lines.push("ログ終了");
+  lines.push("============================================================");
+  return lines.join("\n");
+}
+
+function buildEventLog(eventId) {
+  const lines = [];
+  const totals = getEventTeamTotals(eventId);
+  const complete = isEventComplete(eventId);
+  const winner = determineWinner(totals.A, totals.B);
+  lines.push(`進捗：${complete ? "入力完了" : eventProgressLabel(eventId)}`);
+  lines.push(`チーム得点：A ${formatScore(totals.A)}点 / B ${formatScore(totals.B)}点 / ${complete ? winnerLabel(winner) : "入力途中"}`);
+  lines.push("");
+
+  if (eventId === "bowling") {
+    state.players.forEach((player) => {
+      const data = state.events.bowling.players[player.id];
+      const score = calculateEventScore(eventId, player.id);
+      lines.push(`${displayName(player)}（${player.team}） 1G:${logValue(data.g1)} / 2G:${logValue(data.g2)} / 3G:${logValue(data.g3)} / 合計:${logScore(score)}`);
+    });
+    return lines;
+  }
+
+  if (eventId === "pudding") {
+    lines.push(`チーム状況：A ${puddingStatusLabel(state.events.pudding.teamStatus.A)} / B ${puddingStatusLabel(state.events.pudding.teamStatus.B)}`);
+    state.players.forEach((player) => {
+      const data = state.events.pudding.players[player.id];
+      lines.push(`${displayName(player)}（${player.team}） 食べた量:${hasValue(data.grams) ? `${data.grams}g` : "未入力"} / 得点:${logScore(calculateEventScore(eventId, player.id))}`);
+    });
+    return lines;
+  }
+
+  if (eventId === "pokemon" || eventId === "smash") {
+    const tournament = state.events[eventId].tournament;
+    if (tournament.seeds.length !== 8) {
+      lines.push("トーナメント：未作成");
+      return lines;
+    }
+    lines.push("対戦結果：");
+    getTournamentMatches(eventId).forEach((match) => {
+      const participants = getMatchParticipants(eventId, match.id);
+      const winnerId = tournament.winners[match.id] || null;
+      const names = participants.map((id) => id ? displayName(getPlayer(id)) : "未確定");
+      const winnerName = winnerId ? displayName(getPlayer(winnerId)) : "未入力";
+      lines.push(`  ${match.label}：${names[0]} vs ${names[1]} → 勝者 ${winnerName}`);
+    });
+    lines.push("最終順位：");
+    getTournamentPlacements(eventId).forEach((placement) => {
+      lines.push(`  ${placement.label} ${placement.playerId ? displayName(getPlayer(placement.playerId)) : "未確定"} / ${formatScore(placement.score)}点`);
+    });
+    return lines;
+  }
+
+  if (eventId === "ito") {
+    const completedRounds = getCompletedRoundIndexes("ito");
+    lines.push(`集計済みラウンド：${completedRounds.length ? completedRounds.map((index) => `R${index + 1}`).join("・") : "なし"}`);
+    completedRounds.forEach((roundIndex) => {
+      lines.push(`R${roundIndex + 1}：`);
+      state.players.forEach((player) => {
+        const positionValue = state.events.ito.rounds[player.id][roundIndex];
+        const votes = clamp(Math.trunc(toNumber(state.events.ito.blameVotes[player.id][roundIndex])), 0, 8);
+        const baseScore = ITO_POSITION_SCORES[Number(positionValue)] ?? 0;
+        const penalty = Math.min(votes * ITO_BLAME_PENALTY_PER_VOTE, ITO_BLAME_PENALTY_CAP);
+        const score = calculateItoRoundScore(player.id, roundIndex);
+        lines.push(`  ${displayName(player)}（${player.team}） ${itoPositionLabel(positionValue)} / 基本${baseScore}点 / 戦犯票${votes}票（-${penalty}点） / ${formatScore(score)}点`);
+      });
+    });
+    const partial = getPartialRoundDescriptions("ito");
+    if (partial.length) lines.push(`入力途中：${partial.join(" / ")}`);
+    lines.push("個人累計：");
+    state.players.forEach((player) => lines.push(`  ${displayName(player)}（${player.team}） ${logScore(calculateEventScore(eventId, player.id))}`));
+    return lines;
+  }
+
+  if (eventId === "wordwolf") {
+    const completedRounds = getCompletedRoundIndexes("wordwolf");
+    lines.push(`集計済みラウンド：${completedRounds.length ? completedRounds.map((index) => `R${index + 1}`).join("・") : "なし"}`);
+    completedRounds.forEach((roundIndex) => {
+      lines.push(`R${roundIndex + 1}：`);
+      state.players.forEach((player) => {
+        const value = state.events.wordwolf.rounds[player.id][roundIndex];
+        const option = WORDWOLF_OPTIONS.find((item) => item.value === value);
+        lines.push(`  ${displayName(player)}（${player.team}） ${option?.label || "未入力"}`);
+      });
+    });
+    const partial = getPartialRoundDescriptions("wordwolf");
+    if (partial.length) lines.push(`入力途中：${partial.join(" / ")}`);
+    lines.push("個人累計：");
+    state.players.forEach((player) => lines.push(`  ${displayName(player)}（${player.team}） ${logScore(calculateEventScore(eventId, player.id))}`));
+    return lines;
+  }
+
+  if (eventId === "futsal") {
+    lines.push(`試合結果：${futsalResultLabel(state.events.futsal.result)}`);
+    state.players.forEach((player) => {
+      const data = state.events.futsal.players[player.id];
+      lines.push(`${displayName(player)}（${player.team}） ゴール:${logValue(data.goals)} / アシスト:${logValue(data.assists)} / 貢献票:${logValue(data.votes)} / 得点:${logScore(calculateEventScore(eventId, player.id))}`);
+    });
+    return lines;
+  }
+
+  return lines;
+}
+
+function getOverallStandings() {
+  return state.players.map((player) => {
+    const scores = EVENTS.map((event) => calculateEventScore(event.id, player.id));
+    return {
+      player,
+      total: scores.reduce((sum, score) => sum + (score ?? 0), 0),
+      entered: scores.filter((score) => score !== null).length
+    };
+  }).sort((a, b) => b.total - a.total || b.entered - a.entered || displayName(a.player).localeCompare(displayName(b.player), "ja"));
+}
+
+function getOverallTeamTotals(standings = getOverallStandings()) {
+  return standings.reduce((totals, entry) => {
+    totals[entry.player.team] += entry.total;
+    return totals;
+  }, { A: 0, B: 0 });
+}
+
+function getEventWinCounts() {
+  const wins = { A: 0, B: 0, draw: 0 };
+  EVENTS.forEach((event) => {
+    if (!isEventComplete(event.id)) return;
+    const totals = getEventTeamTotals(event.id);
+    wins[determineWinner(totals.A, totals.B)] += 1;
+  });
+  return wins;
+}
+
+function getPartialRoundDescriptions(eventId) {
+  return Array.from({ length: ROUND_COUNT }, (_, index) => ({
+    index,
+    entered: getRoundEnteredCount(eventId, index)
+  })).filter((round) => round.entered > 0 && round.entered < state.players.length)
+    .map((round) => `R${round.index + 1} ${round.entered}/8人`);
+}
+
+function puddingStatusLabel(value) {
+  return ({ first: "先に完食", complete: "後に完食", leftover: "残食・ギブアップ", "": "未選択" })[value] || "未選択";
+}
+
+function futsalResultLabel(value) {
+  return ({ A: "Aチーム勝利", B: "Bチーム勝利", draw: "引き分け", "": "未選択" })[value] || "未選択";
+}
+
+function itoPositionLabel(value) {
+  return ({ 0: "正しい位置から2つ以上", 1: "正しい位置から1つ隣", 2: "正しい位置" })[Number(value)] || "未入力";
+}
+
+function logValue(value) {
+  return hasValue(value) ? String(value) : "未入力";
+}
+
+function logScore(value) {
+  return value === null ? "未入力" : `${formatScore(value)}点`;
+}
+
+function formatFileDate(date) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
 }
 
 function importJson(event) {

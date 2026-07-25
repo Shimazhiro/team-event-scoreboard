@@ -984,6 +984,15 @@ summary:focus-visible {
   margin-bottom: 0.8rem;
 }
 
+
+.results-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: 0.9fr 1.3fr;
@@ -1444,5 +1453,22 @@ summary:focus-visible {
 
   .ito-round-score strong {
     margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .results-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .results-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .results-actions .button {
+    width: 100%;
   }
 }
